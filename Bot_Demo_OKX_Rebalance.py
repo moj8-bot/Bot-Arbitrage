@@ -1,13 +1,68 @@
 import os
 import time
 import csv
+import json
+import base64
 import threading
 import http.server
 import requests
 from datetime import datetime
 from web3 import Web3
 
+GH_TOKEN = os.environ.get("GH_TOKEN", "").strip()
+GH_REPO = "moj8-bot/Bot-Arbitrage"
+GH_STATS_PATH = "stats_render.json"
+GH_SHA = None
 DERNIERS_LOGS = []
+
+def sauvegarder_stats_github():
+    global GH_SHA
+    if not GH_TOKEN:
+        return
+    try:
+        headers = {"Authorization": f"token {GH_TOKEN}", "Accept": "application/vnd.github.v3+json"}
+        url = f"https://github.com{GH_REPO}/contents/{GH_STATS_PATH}"
+        if not GH_SHA:
+            r_get = requests.get(url, headers=headers, timeout=4)
+            if r_get.status_code == 200:
+                GH_SHA = r_get.json().get("sha")
+        payload = {
+            "etat": ETAT_WEB,
+            "bot": {
+                "okx_usdc": bot["okx_usdc"], "okx_token": bot["okx_token"],
+                "dex_usdc": bot["dex_usdc"], "dex_token": bot["dex_token"],
+                "trades_ok": bot["trades_ok"], "annules_quoter": bot["annules_quoter"],
+                "nb_rebalances": bot["nb_rebalances"], "gain_arbitrage_pur": bot["gain_arbitrage_pur"],
+                "gain_depuis_rebalance": bot["gain_depuis_rebalance"]
+            },
+            "logs": DERNIERS_LOGS[:40]
+        }
+        b64 = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("utf-8")
+        body = {"message": "Sauvegarde auto stats Render", "content": b64}
+        if GH_SHA:
+            body["sha"] = GH_SHA
+        r_put = requests.put(url, headers=headers, json=body, timeout=5)
+        if r_put.status_code in (200, 201):
+            GH_SHA = r_put.json().get("content", {}).get("sha")
+    except Exception:
+        pass
+
+def charger_stats_github():
+    global GH_SHA
+    if not GH_TOKEN:
+        return None
+    try:
+        headers = {"Authorization": f"token {GH_TOKEN}", "Accept": "application/vnd.github.v3+json"}
+        url = f"https://github.com{GH_REPO}/contents/{GH_STATS_PATH}"
+        r = requests.get(url, headers=headers, timeout=5)
+        if r.status_code == 200:
+            data = r.json()
+            GH_SHA = data.get("sha")
+            contenu = base64.b64decode(data["content"]).decode("utf-8")
+            return json.loads(contenu)
+    except Exception:
+        pass
+    return None
 
 def ajouter_log(ligne):
     print(ligne, flush=True)
@@ -16,7 +71,7 @@ def ajouter_log(ligne):
         DERNIERS_LOGS.pop()
 
 ETAT_WEB = {
-    "gain": 0.0, "trades": 0, "rebal": 0,
+    "gain": 0.0, "trades": 0, "rebal": 0, "annules": 0,
     "dex_usdc": 500.0, "okx_usdc": 500.0,
     "sp_a": 0.0, "sp_v": 0.0,
     "max_a": 0.0, "max_v": 0.0,
@@ -38,15 +93,15 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
         <meta http-equiv='refresh' content='10'><title>Bot Arbitrage OKX-Base</title></head>
         <body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:15px;max-width:700px;margin:auto'>
         <h2 style='color:#3fb950;margin-bottom:5px'>🤖 Sniper ETH-USDC (OKX 0.10% ↔ Base 0.01%)</h2>
-        <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Actualisation auto toutes les 10s • {ETAT_WEB['statut']}</div>
+        <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Actualisation auto 10s • {ETAT_WEB['statut']}</div>
         <div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:15px'>
           <div style='background:#161b22;padding:12px;border-radius:8px;border:1px solid #30363d'>
             <div style='color:#8b949e;font-size:12px'>GAIN NET CUMULÉ</div>
             <div style='color:#3fb950;font-size:22px;font-weight:bold'>{ETAT_WEB['gain']:+.3f} $</div>
           </div>
           <div style='background:#161b22;padding:12px;border-radius:8px;border:1px solid #30363d'>
-            <div style='color:#8b949e;font-size:12px'>TRADES / REBALANCES</div>
-            <div style='font-size:20px;font-weight:bold'>{ETAT_WEB['trades']} W • {ETAT_WEB['rebal']} Rebal</div>
+            <div style='color:#8b949e;font-size:12px'>TRADES / REBAL / ANNULÉS</div>
+            <div style='font-size:17px;font-weight:bold'>{ETAT_WEB['trades']} W • {ETAT_WEB['rebal']} Reb • {ETAT_WEB['annules']} Ann</div>
           </div>
           <div style='background:#161b22;padding:12px;border-radius:8px;border:1px solid #30363d'>
             <div style='color:#8b949e;font-size:12px'>DISPO ACHAT / VENTE</div>
@@ -65,7 +120,7 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
             <div style='color:#d2a8ff;font-size:16px;font-weight:bold'>{moy_a:+.3f}% / {moy_v:+.3f}%</div>
           </div>
         </div>
-        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>Journal en direct (Trades & Scans 3 min)</h3>
+        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>Journal en direct (Trades & Scans 15 min)</h3>
         {lignes_html}</body></html>"""
         self.wfile.write(html.encode("utf-8"))
     def log_message(self, format, *args):
@@ -119,7 +174,6 @@ rpc_actif = ALCHEMY_URL if ALCHEMY_URL.startswith("http") else "https://" + "".j
 w3_main = Web3(Web3.HTTPProvider(rpc_actif, request_kwargs={'timeout': 4}))
 w3_sepolia = Web3(Web3.HTTPProvider(SEPOLIA_RPC, request_kwargs={'timeout': 4}))
 uni_quoter = w3_main.eth.contract(address=UNI_QUOTER_ADDR, abi=UNI_ABI)
-ajouter_log(f"Connexion Base OK : {w3_main.is_connected()} | Dashboard Web actif sur port {port_render}")
 
 
 def lire_prix_okx(inst_id):
@@ -171,6 +225,16 @@ bot = {
     "gain_arbitrage_pur": 0.0, "gain_depuis_rebalance": 0.0,
     "pause_jusqua": 0.0, "en_transfert_jusqua": 0.0
 }
+
+archive = charger_stats_github()
+if archive:
+    ETAT_WEB.update(archive.get("etat", {}))
+    bot.update(archive.get("bot", {}))
+    DERNIERS_LOGS.extend(archive.get("logs", []))
+    ajouter_log(f"♻️ RESTAURATION GITHUB OK : Cumul {bot['gain_arbitrage_pur']:+.3f}$ ({bot['trades_ok']}W | {bot['annules_quoter']} Ann)")
+else:
+    ajouter_log(f"Connexion Base OK : {w3_main.is_connected()} | Nouveau démarrage Dashboard Render")
+
 ETAT_WEB["statut"] = "En surveillance active"
 ajouter_log(f"PRÊT {cfg['nom']} [OKX 0.10% + UNI 0.01% + Rebalance 0.05$] | OKX: {p_init:.2f}$ | QuoterV2: {p_dex_init:.2f}$")
 
@@ -205,6 +269,7 @@ def verifier_rebalance(p_eth):
         ajouter_log(f"[{now_s}] [{cfg['nom']}] {msg} | Cumul: {bot['gain_arbitrage_pur']:+.2f} $")
         with open(LOG_CSV, "a", newline="") as f:
             csv.writer(f).writerow([now_s, cfg["nom"], msg, 0, "-", -COUT_REBALANCE, round(bot["gain_arbitrage_pur"], 3)])
+        sauvegarder_stats_github()
         return True
     return False
 
@@ -320,11 +385,13 @@ def check_bot():
         if action:
             ETAT_WEB["gain"] = bot["gain_arbitrage_pur"]
             ETAT_WEB["trades"] = bot["trades_ok"]
+            ETAT_WEB["annules"] = bot["annules_quoter"]
             ETAT_WEB["dex_usdc"] = bot["dex_usdc"]
             ETAT_WEB["okx_usdc"] = bot["okx_usdc"]
             ajouter_log(f"[{now_str}] [{cfg['nom']}] {action} | Mise:{mise_exec:.0f}$ | TX:{tx_id} | Cumul: {bot['gain_arbitrage_pur']:+.2f} $")
             with open(LOG_CSV, "a", newline="") as f:
                 csv.writer(f).writerow([now_str, cfg["nom"], action, round(mise_exec, 1), tx_id, round(delta_net, 3), round(bot["gain_arbitrage_pur"], 3)])
+            sauvegarder_stats_github()
     except Exception:
         pass
 
@@ -334,15 +401,16 @@ last_live = 0.0
 
 while time.time() < end_time:
     check_bot()
-    if time.time() - last_live >= 180:
+    if time.time() - last_live >= 900:
         now_l = datetime.now().strftime("%H:%M:%S")
         try:
             ETAT_WEB["dex_usdc"] = bot["dex_usdc"]
             ETAT_WEB["okx_usdc"] = bot["okx_usdc"]
             statut = "TRANSFERT (3m)" if time.time() < bot["en_transfert_jusqua"] else f"Dispo A/V:{bot['dex_usdc']:.0f}$/{bot['okx_usdc']:.0f}$"
-            ajouter_log(f"[{now_l}] SCAN 3 MIN -> Achat:{ETAT_WEB['sp_a']:+.3f}% | Vente:{ETAT_WEB['sp_v']:+.3f}% | Max:{ETAT_WEB['max_a']:+.3f}%/{ETAT_WEB['max_v']:+.3f}% | {statut} | Cumul:{bot['gain_arbitrage_pur']:+.2f}$ ({bot['trades_ok']}W)")
+            ajouter_log(f"[{now_l}] SCAN 15 MIN -> Achat:{ETAT_WEB['sp_a']:+.3f}% | Vente:{ETAT_WEB['sp_v']:+.3f}% | Max:{ETAT_WEB['max_a']:+.3f}%/{ETAT_WEB['max_v']:+.3f}% | {statut} | Cumul:{bot['gain_arbitrage_pur']:+.2f}$ ({bot['trades_ok']}W | {bot['annules_quoter']} Ann)")
+            sauvegarder_stats_github()
         except Exception:
             pass
         last_live = time.time()
     time.sleep(0.35)
-        
+    
