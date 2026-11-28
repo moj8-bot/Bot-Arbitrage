@@ -15,15 +15,23 @@ GH_STATS_PATH = "stats_render.json"
 GH_SHA = None
 DERNIERS_LOGS = []
 
-def sauvegarder_stats_github():
+def ajouter_log(ligne):
+    print(ligne, flush=True)
+    DERNIERS_LOGS.insert(0, ligne)
+    if len(DERNIERS_LOGS) > 60:
+        DERNIERS_LOGS.pop()
+
+def gh_headers():
+    return {"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github+json"}
+
+def sauvegarder_stats_github(log_ok=False):
     global GH_SHA
     if not GH_TOKEN:
         return
     try:
-        headers = {"Authorization": f"token {GH_TOKEN}", "Accept": "application/vnd.github.v3+json"}
         url = f"https://github.com{GH_REPO}/contents/{GH_STATS_PATH}"
         if not GH_SHA:
-            r_get = requests.get(url, headers=headers, timeout=4)
+            r_get = requests.get(url, headers=gh_headers(), timeout=4)
             if r_get.status_code == 200:
                 GH_SHA = r_get.json().get("sha")
         payload = {
@@ -41,20 +49,24 @@ def sauvegarder_stats_github():
         body = {"message": "Sauvegarde auto stats Render", "content": b64}
         if GH_SHA:
             body["sha"] = GH_SHA
-        r_put = requests.put(url, headers=headers, json=body, timeout=5)
+        r_put = requests.put(url, headers=gh_headers(), json=body, timeout=5)
         if r_put.status_code in (200, 201):
             GH_SHA = r_put.json().get("content", {}).get("sha")
-    except Exception:
-        pass
+            if log_ok:
+                ajouter_log("💾 Sauvegarde GitHub (stats_render.json) : OK")
+        elif log_ok:
+            ajouter_log(f"⚠️ Erreur GitHub HTTP {r_put.status_code}")
+    except Exception as e:
+        if log_ok:
+            ajouter_log(f"⚠️ Erreur sauvegarde GitHub : {e}")
 
 def charger_stats_github():
     global GH_SHA
     if not GH_TOKEN:
         return None
     try:
-        headers = {"Authorization": f"token {GH_TOKEN}", "Accept": "application/vnd.github.v3+json"}
         url = f"https://github.com{GH_REPO}/contents/{GH_STATS_PATH}"
-        r = requests.get(url, headers=headers, timeout=5)
+        r = requests.get(url, headers=gh_headers(), timeout=5)
         if r.status_code == 200:
             data = r.json()
             GH_SHA = data.get("sha")
@@ -63,12 +75,6 @@ def charger_stats_github():
     except Exception:
         pass
     return None
-
-def ajouter_log(ligne):
-    print(ligne, flush=True)
-    DERNIERS_LOGS.insert(0, ligne)
-    if len(DERNIERS_LOGS) > 60:
-        DERNIERS_LOGS.pop()
 
 ETAT_WEB = {
     "gain": 0.0, "trades": 0, "rebal": 0, "annules": 0,
@@ -80,6 +86,7 @@ ETAT_WEB = {
     "jour_courant": datetime.now().strftime("%Y-%m-%d"),
     "statut": "Démarrage..."
 }
+
 
 class DashboardHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -237,6 +244,7 @@ else:
 
 ETAT_WEB["statut"] = "En surveillance active"
 ajouter_log(f"PRÊT {cfg['nom']} [OKX 0.10% + UNI 0.01% + Rebalance 0.05$] | OKX: {p_init:.2f}$ | QuoterV2: {p_dex_init:.2f}$")
+sauvegarder_stats_github(log_ok=True)
 
 LOG_CSV = "journal_demo_okx_rebalance.csv"
 with open(LOG_CSV, "w", newline="") as f:
@@ -269,7 +277,7 @@ def verifier_rebalance(p_eth):
         ajouter_log(f"[{now_s}] [{cfg['nom']}] {msg} | Cumul: {bot['gain_arbitrage_pur']:+.2f} $")
         with open(LOG_CSV, "a", newline="") as f:
             csv.writer(f).writerow([now_s, cfg["nom"], msg, 0, "-", -COUT_REBALANCE, round(bot["gain_arbitrage_pur"], 3)])
-        sauvegarder_stats_github()
+        sauvegarder_stats_github(log_ok=True)
         return True
     return False
 
@@ -391,7 +399,7 @@ def check_bot():
             ajouter_log(f"[{now_str}] [{cfg['nom']}] {action} | Mise:{mise_exec:.0f}$ | TX:{tx_id} | Cumul: {bot['gain_arbitrage_pur']:+.2f} $")
             with open(LOG_CSV, "a", newline="") as f:
                 csv.writer(f).writerow([now_str, cfg["nom"], action, round(mise_exec, 1), tx_id, round(delta_net, 3), round(bot["gain_arbitrage_pur"], 3)])
-            sauvegarder_stats_github()
+            sauvegarder_stats_github(log_ok=True)
     except Exception:
         pass
 
@@ -408,9 +416,9 @@ while time.time() < end_time:
             ETAT_WEB["okx_usdc"] = bot["okx_usdc"]
             statut = "TRANSFERT (3m)" if time.time() < bot["en_transfert_jusqua"] else f"Dispo A/V:{bot['dex_usdc']:.0f}$/{bot['okx_usdc']:.0f}$"
             ajouter_log(f"[{now_l}] SCAN 15 MIN -> Achat:{ETAT_WEB['sp_a']:+.3f}% | Vente:{ETAT_WEB['sp_v']:+.3f}% | Max:{ETAT_WEB['max_a']:+.3f}%/{ETAT_WEB['max_v']:+.3f}% | {statut} | Cumul:{bot['gain_arbitrage_pur']:+.2f}$ ({bot['trades_ok']}W | {bot['annules_quoter']} Ann)")
-            sauvegarder_stats_github()
+            sauvegarder_stats_github(log_ok=False)
         except Exception:
             pass
         last_live = time.time()
     time.sleep(0.35)
-    
+        
