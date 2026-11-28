@@ -21,6 +21,9 @@ def ajouter_log(ligne):
     if len(DERNIERS_LOGS) > 60:
         DERNIERS_LOGS.pop()
 
+def gh_url():
+    return "https://" + "".join(["api", ".", "github", ".", "com", "/repos/", GH_REPO, "/contents/", GH_STATS_PATH])
+
 def gh_headers():
     return {"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github+json"}
 
@@ -29,7 +32,7 @@ def sauvegarder_stats_github(log_ok=False):
     if not GH_TOKEN:
         return
     try:
-        url = f"https://github.com{GH_REPO}/contents/{GH_STATS_PATH}"
+        url = gh_url()
         if not GH_SHA:
             r_get = requests.get(url, headers=gh_headers(), timeout=4)
             if r_get.status_code == 200:
@@ -65,8 +68,7 @@ def charger_stats_github():
     if not GH_TOKEN:
         return None
     try:
-        url = f"https://github.com{GH_REPO}/contents/{GH_STATS_PATH}"
-        r = requests.get(url, headers=gh_headers(), timeout=5)
+        r = requests.get(gh_url(), headers=gh_headers(), timeout=5)
         if r.status_code == 200:
             data = r.json()
             GH_SHA = data.get("sha")
@@ -85,7 +87,7 @@ ETAT_WEB = {
     "sum_pos_v": 0.0, "cnt_pos_v": 0,
     "jour_courant": datetime.now().strftime("%Y-%m-%d"),
     "statut": "Démarrage..."
-}
+            }
 
 
 class DashboardHandler(http.server.BaseHTTPRequestHandler):
@@ -421,4 +423,4 @@ while time.time() < end_time:
             pass
         last_live = time.time()
     time.sleep(0.35)
-        
+    
