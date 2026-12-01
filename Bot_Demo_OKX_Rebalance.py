@@ -39,6 +39,7 @@ def sauvegarder_stats_github(log_ok=False):
                 GH_SHA = r_get.json().get("sha")
         eth_b = BOTS["ETH-USDC"]
         payload = {
+            "version_calibrage": "reel_v2",
             "etat": ETAT_WEB,
             "bot": {
                 "okx_usdc": eth_b["okx_usdc"], "okx_token": eth_b["okx_token"],
@@ -61,7 +62,7 @@ def sauvegarder_stats_github(log_ok=False):
             "logs": DERNIERS_LOGS[:40]
         }
         b64 = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("utf-8")
-        body = {"message": "Sauvegarde auto multi-actifs Render", "content": b64}
+        body = {"message": "Sauvegarde auto multi-actifs reels", "content": b64}
         if GH_SHA:
             body["sha"] = GH_SHA
         r_put = requests.put(url, headers=gh_headers(), json=body, timeout=5)
@@ -114,7 +115,7 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
             moy_b = (b["sum_pos"] / b["cnt_pos"]) if b["cnt_pos"] > 0 else 0.0
             c_gain = "#3fb950" if b["gain_arbitrage_pur"] >= 0 else "#f85149"
             lignes_comp += f"""<tr style='border-bottom:1px solid #30363d'>
-              <td style='padding:8px 4px;font-weight:bold'>{nom}<br><span style='color:#8b949e;font-size:11px;font-weight:normal'>{b['reseau']}</span></td>
+              <td style='padding:8px 4px;font-weight:bold'>{nom}<br><span style='color:#8b949e;font-size:11px;font-weight:normal'>{b['reseau']} • lat {b['cfg']['latence']}s</span></td>
               <td style='padding:8px 4px;color:{c_gain};font-weight:bold'>{b['gain_arbitrage_pur']:+.3f} $</td>
               <td style='padding:8px 4px;font-size:12px'>{b['trades_ok']}W • {b['nb_rebalances']}R • {b['annules_quoter']}A</td>
               <td style='padding:8px 4px;color:#58a6ff;font-size:12px'>+{max(b['max_a'], b['max_v']):.3f}%<br><span style='color:#d2a8ff'>moy +{moy_b:.3f}%</span></td>
@@ -124,7 +125,7 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
         <meta http-equiv='refresh' content='10'><title>Bot Multi-Actifs OKX</title></head>
         <body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:15px;max-width:720px;margin:auto'>
-        <h2 style='color:#3fb950;margin-bottom:5px'>🤖 Comparateur Multi-Actifs (OKX 0.10% ↔ Base & Solana)</h2>
+        <h2 style='color:#3fb950;margin-bottom:5px'>🤖 Comparateur Réel (OKX 0.10% ↔ Base & Solana)</h2>
         <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Actualisation auto 10s • {ETAT_WEB['statut']}</div>
 
         <div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:15px'>
@@ -146,7 +147,7 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
           </div>
         </div>
 
-        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📊 Match Comparatif en Direct (500$/500$ par actif)</h3>
+        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📊 Comparatif Conditions Réelles (500$/500$ par actif)</h3>
         <table style='width:100%;border-collapse:collapse;background:#161b22;border-radius:8px;margin-bottom:15px;text-align:left'>
           <thead><tr style='color:#8b949e;font-size:11px;border-bottom:1px solid #30363d'>
             <th style='padding:8px 4px'>ACTIF</th><th style='padding:8px 4px'>GAIN NET</th><th style='padding:8px 4px'>ACTIVITÉ</th><th style='padding:8px 4px'>PIC / MOY</th>
@@ -172,8 +173,6 @@ POCHE_INIT = 500.0
 MISE_MAX_TRADE = 250.0
 MISE_MIN_TRADE = 100.0
 FRAIS_OKX_TAKER = 0.0010
-COUT_REBALANCE = 0.05
-SEUIL_GAIN_REBALANCE = 0.25
 COOLDOWN_SECONDES = 12.0
 
 OKX_HOST = "".join(["www", ".", "okx", ".", "com"])
@@ -184,18 +183,16 @@ UNI_QUOTER_ADDR = Web3.to_checksum_address("0x3d4e44Eb1374240CE5F1B871ab261CD163
 USDC_BASE = Web3.to_checksum_address("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913")
 WETH_BASE = Web3.to_checksum_address("0x4200000000000000000000000000000000000006")
 CBBTC_BASE = Web3.to_checksum_address("0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf")
-AERO_BASE = Web3.to_checksum_address("0x940181a94A35A4569E4529A3CDfB74e38FD98631")
 
 USDC_SOL = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 WSOL_SOL = "So11111111111111111111111111111111111111112"
 JUP_SOL = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"
 
 CONFIGS = [
-    {"nom": "ETH-USDC", "inst": "ETH-USDC", "reseau": "Base", "token": WETH_BASE, "dec": 18, "fee": 100, "gas": 0.03, "reb_sec": 180, "s_base": 0.00155, "s_skew": 0.00145},
-    {"nom": "cbBTC-USDC", "inst": "BTC-USDC", "reseau": "Base", "token": CBBTC_BASE, "dec": 8, "fee": 500, "gas": 0.03, "reb_sec": 180, "s_base": 0.00190, "s_skew": 0.00175},
-    {"nom": "SOL-USDC", "inst": "SOL-USDC", "reseau": "Solana", "mint": WSOL_SOL, "dec": 9, "gas": 0.001, "reb_sec": 30, "s_base": 0.00150, "s_skew": 0.00140},
-    {"nom": "JUP-USDC", "inst": "JUP-USDC", "reseau": "Solana", "mint": JUP_SOL, "dec": 6, "gas": 0.001, "reb_sec": 30, "s_base": 0.00180, "s_skew": 0.00165},
-    {"nom": "AERO-USDC", "inst": "AERO-USDC", "reseau": "Base", "token": AERO_BASE, "dec": 18, "fee": 3000, "gas": 0.03, "reb_sec": 180, "s_base": 0.00440, "s_skew": 0.00420}
+    {"nom": "ETH-USDC", "inst": "ETH-USDC", "reseau": "Base", "token": WETH_BASE, "dec": 18, "fee": 100, "gas": 0.03, "latence": 0.45, "reb_cost": 0.05, "reb_seuil": 0.25, "reb_sec": 180, "s_base": 0.00155, "s_skew": 0.00145},
+    {"nom": "cbBTC-USDC", "inst": "BTC-USDC", "reseau": "Base", "token": CBBTC_BASE, "dec": 8, "fee": 500, "gas": 0.03, "latence": 0.45, "reb_cost": 0.05, "reb_seuil": 0.25, "reb_sec": 180, "s_base": 0.00190, "s_skew": 0.00175},
+    {"nom": "SOL-USDC", "inst": "SOL-USDC", "reseau": "Solana", "mint": WSOL_SOL, "dec": 9, "gas": 0.025, "latence": 1.80, "reb_cost": 0.05, "reb_seuil": 0.25, "reb_sec": 30, "s_base": 0.00160, "s_skew": 0.00150},
+    {"nom": "JUP-USDC", "inst": "JUP-USDC", "reseau": "Solana", "mint": JUP_SOL, "dec": 6, "gas": 0.025, "latence": 1.80, "reb_cost": 0.17, "reb_seuil": 0.60, "reb_sec": 30, "s_base": 0.00200, "s_skew": 0.00185}
 ]
 
 UNI_ABI = [{
@@ -287,21 +284,22 @@ for cfg in CONFIGS:
 archive = charger_stats_github()
 if archive:
     ETAT_WEB.update(archive.get("etat", {}))
-    if "bots_multi" in archive:
+    if archive.get("version_calibrage") == "reel_v2" and "bots_multi" in archive:
         for k, v in archive["bots_multi"].items():
             if k in BOTS:
                 BOTS[k].update(v)
-    elif "bot" in archive:
-        BOTS["ETH-USDC"].update(archive["bot"])
-        BOTS["ETH-USDC"]["max_a"] = ETAT_WEB.get("max_a", 0.0)
-        BOTS["ETH-USDC"]["max_v"] = ETAT_WEB.get("max_v", 0.0)
-    DERNIERS_LOGS.extend(archive.get("logs", []))
-    eth_b = BOTS["ETH-USDC"]
-    ajouter_log(f"♻️ RESTAURATION GITHUB OK : ETH {eth_b['gain_arbitrage_pur']:+.3f}$ ({eth_b['trades_ok']}W) + 4 nouveaux actifs lancés")
+        DERNIERS_LOGS.extend(archive.get("logs", []))
+        ajouter_log(f"♻️ RESTAURATION RÉELLE OK : ETH {BOTS['ETH-USDC']['gain_arbitrage_pur']:+.3f}$ | JUP {BOTS['JUP-USDC']['gain_arbitrage_pur']:+.3f}$")
+    else:
+        if "bots_multi" in archive and "ETH-USDC" in archive["bots_multi"]:
+            BOTS["ETH-USDC"].update(archive["bots_multi"]["ETH-USDC"])
+        elif "bot" in archive:
+            BOTS["ETH-USDC"].update(archive["bot"])
+        ajouter_log(f"♻️ CALIBRAGE RÉEL V2 ACTIVÉ (Latence Solana 1.8s + Frais retrait JUP 0.17$) | ETH conservé : {BOTS['ETH-USDC']['gain_arbitrage_pur']:+.3f}$")
 else:
-    ajouter_log(f"Connexion Base OK : {w3_main.is_connected()} | Démarrage Comparateur 5 Actifs")
+    ajouter_log(f"Connexion Base OK : {w3_main.is_connected()} | Démarrage Comparateur Conditions Réelles")
 
-ETAT_WEB["statut"] = "Surveillance active (5 actifs)"
+ETAT_WEB["statut"] = "Surveillance active (Conditions réelles)"
 sauvegarder_stats_github(log_ok=True)
 
 LOG_CSV = "journal_demo_okx_rebalance.csv"
@@ -314,14 +312,15 @@ def verifier_rebalance(b, p_act):
     if now < b["en_transfert_jusqua"]:
         return True
     poche_min = min(b["dex_usdc"], b["dex_token"] * p_act, b["okx_usdc"], b["okx_token"] * p_act)
-    if poche_min < MISE_MIN_TRADE and b["gain_depuis_rebalance"] >= SEUIL_GAIN_REBALANCE:
-        val_totale = b["dex_usdc"] + b["okx_usdc"] + (b["dex_token"] + b["okx_token"]) * p_act - COUT_REBALANCE
+    if poche_min < MISE_MIN_TRADE and b["gain_depuis_rebalance"] >= cfg["reb_seuil"]:
+        cout_reb = cfg["reb_cost"]
+        val_totale = b["dex_usdc"] + b["okx_usdc"] + (b["dex_token"] + b["okx_token"]) * p_act - cout_reb
         quart = val_totale / 4.0
         b["dex_usdc"] = quart
         b["okx_usdc"] = quart
         b["dex_token"] = quart / p_act
         b["okx_token"] = quart / p_act
-        b["gain_arbitrage_pur"] -= COUT_REBALANCE
+        b["gain_arbitrage_pur"] -= cout_reb
         b["gain_depuis_rebalance"] = 0.0
         b["nb_rebalances"] += 1
         b["en_transfert_jusqua"] = now + cfg["reb_sec"]
@@ -331,10 +330,10 @@ def verifier_rebalance(b, p_act):
             ETAT_WEB["dex_usdc"] = b["dex_usdc"]
             ETAT_WEB["okx_usdc"] = b["okx_usdc"]
         now_s = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        msg = f"🔄 REBALANCE {cfg['reseau']} (-{COUT_REBALANCE:.2f}$ | Pause {cfg['reb_sec']}s) -> Poches à {quart:.0f}$"
+        msg = f"🔄 REBALANCE {cfg['reseau']} (-{cout_reb:.2f}$ | Pause {cfg['reb_sec']}s) -> Poches à {quart:.0f}$"
         ajouter_log(f"[{now_s}] [{cfg['nom']}] {msg} | Cumul: {b['gain_arbitrage_pur']:+.2f} $")
         with open(LOG_CSV, "a", newline="") as f:
-            csv.writer(f).writerow([now_s, cfg["nom"], msg, 0, "-", -COUT_REBALANCE, round(b["gain_arbitrage_pur"], 3)])
+            csv.writer(f).writerow([now_s, cfg["nom"], msg, 0, "-", -cout_reb, round(b["gain_arbitrage_pur"], 3)])
         sauvegarder_stats_github(log_ok=True)
         return True
     return False
@@ -382,7 +381,7 @@ def check_actif(b):
 
             if spread_a > seuil_a:
                 b["pause_jusqua"] = time.time() + COOLDOWN_SECONDES
-                time.sleep(0.4)
+                time.sleep(cfg["latence"])
                 p_okx_2 = lire_prix_okx(cfg["inst"])
                 qty_recue_2 = quote_achat_dex(cfg, mise_a)
 
@@ -403,7 +402,7 @@ def check_actif(b):
                     action = f"✅ GAGNÉ ACHAT (+{profit_net:.3f} $ | +{sp_a_pct:.2f}%)"
                 else:
                     b["annules_quoter"] += 1
-                    action = f"🛡️ ANNULÉ {cfg['reseau']} (0.000 $ gas)"
+                    action = f"🛡️ ANNULÉ {cfg['reseau']} (lat {cfg['latence']}s)"
 
         # Signal B : Achat OKX Europe / Vente DEX (Base/Solana)
         if not action and mise_v >= MISE_MIN_TRADE:
@@ -427,7 +426,7 @@ def check_actif(b):
 
             if spread_v > seuil_v:
                 b["pause_jusqua"] = time.time() + COOLDOWN_SECONDES
-                time.sleep(0.4)
+                time.sleep(cfg["latence"])
                 p_okx_2 = lire_prix_okx(cfg["inst"])
                 qty_okx_2 = mise_v / p_okx_2
                 usdc_recu_2 = quote_vente_dex(cfg, qty_okx_2)
@@ -449,7 +448,7 @@ def check_actif(b):
                     action = f"✅ GAGNÉ VENTE (+{profit_net:.3f} $ | +{sp_v_pct:.2f}%)"
                 else:
                     b["annules_quoter"] += 1
-                    action = f"🛡️ ANNULÉ {cfg['reseau']} (0.000 $ gas)"
+                    action = f"🛡️ ANNULÉ {cfg['reseau']} (lat {cfg['latence']}s)"
 
         if action:
             if cfg["nom"] == "ETH-USDC":
@@ -465,7 +464,7 @@ def check_actif(b):
     except Exception:
         pass
 
-ajouter_log("=== DÉMARRAGE COMPARATEUR MULTI-ACTIFS (ETH, cbBTC, SOL, JUP, AERO) ===")
+ajouter_log("=== DÉMARRAGE COMPARATEUR CONDITIONS RÉELLES (ETH, cbBTC, SOL, JUP) ===")
 end_time = time.time() + (DUREE_MINUTES * 60)
 last_live = 0.0
 
