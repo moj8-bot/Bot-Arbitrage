@@ -39,15 +39,8 @@ def sauvegarder_stats_github(log_ok=False):
                 GH_SHA = r_get.json().get("sha")
         eth_b = BOTS["ETH-USDC"]
         payload = {
-            "version_calibrage": "reel_v3",
+            "version_calibrage": "vm_10k_v4",
             "etat": ETAT_WEB,
-            "bot": {
-                "okx_usdc": eth_b["okx_usdc"], "okx_token": eth_b["okx_token"],
-                "dex_usdc": eth_b["dex_usdc"], "dex_token": eth_b["dex_token"],
-                "trades_ok": eth_b["trades_ok"], "annules_quoter": eth_b["annules_quoter"],
-                "nb_rebalances": eth_b["nb_rebalances"], "gain_arbitrage_pur": eth_b["gain_arbitrage_pur"],
-                "gain_depuis_rebalance": eth_b["gain_depuis_rebalance"]
-            },
             "bots_multi": {
                 k: {
                     "okx_usdc": v["okx_usdc"], "okx_token": v["okx_token"],
@@ -62,7 +55,7 @@ def sauvegarder_stats_github(log_ok=False):
             "logs": DERNIERS_LOGS[:40]
         }
         b64 = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("utf-8")
-        body = {"message": "Sauvegarde auto v3 bid/ask reels", "content": b64}
+        body = {"message": "Sauvegarde auto VM 10k v4", "content": b64}
         if GH_SHA:
             body["sha"] = GH_SHA
         r_put = requests.put(url, headers=gh_headers(), json=body, timeout=5)
@@ -90,14 +83,14 @@ def charger_stats_github():
 
 ETAT_WEB = {
     "gain": 0.0, "trades": 0, "rebal": 0, "annules": 0,
-    "dex_usdc": 500.0, "okx_usdc": 500.0,
+    "dex_usdc": 2500.0, "okx_usdc": 2500.0,
     "sp_a": 0.0, "sp_v": 0.0,
     "max_a": 0.0, "max_v": 0.0,
     "sum_pos_a": 0.0, "cnt_pos_a": 0,
     "sum_pos_v": 0.0, "cnt_pos_v": 0,
     "jour_courant": datetime.now().strftime("%Y-%m-%d"),
     "statut": "Démarrage..."
-            }
+}
 
 
 BOTS = {}
@@ -116,22 +109,23 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
             c_gain = "#3fb950" if b["gain_arbitrage_pur"] >= 0 else "#f85149"
             lignes_comp += f"""<tr style='border-bottom:1px solid #30363d'>
               <td style='padding:8px 4px;font-weight:bold'>{nom}<br><span style='color:#8b949e;font-size:11px;font-weight:normal'>{b['reseau']} • lat {b['cfg']['latence']}s</span></td>
-              <td style='padding:8px 4px;color:{c_gain};font-weight:bold'>{b['gain_arbitrage_pur']:+.3f} $</td>
+              <td style='padding:8px 4px;color:{c_gain};font-weight:bold'>{b['gain_arbitrage_pur']:+.2f} €</td>
               <td style='padding:8px 4px;font-size:12px'>{b['trades_ok']}W • {b['nb_rebalances']}R • {b['annules_quoter']}A</td>
               <td style='padding:8px 4px;color:#58a6ff;font-size:12px'>+{max(b['max_a'], b['max_v']):.3f}%<br><span style='color:#d2a8ff'>moy +{moy_b:.3f}%</span></td>
             </tr>"""
 
+        total_cumul = sum(b["gain_arbitrage_pur"] for b in BOTS.values())
         lignes_html = "".join(f"<div style='padding:6px 0;border-bottom:1px solid #222;font-family:monospace;font-size:13px'>{l}</div>" for l in DERNIERS_LOGS)
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
-        <meta http-equiv='refresh' content='10'><title>Bot Multi-Actifs OKX</title></head>
+        <meta http-equiv='refresh' content='10'><title>Bot VM 10k€ x2</title></head>
         <body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:15px;max-width:720px;margin:auto'>
-        <h2 style='color:#3fb950;margin-bottom:5px'>🤖 Comparateur 100% Réel (Bid/Ask OKX ↔ DEX)</h2>
-        <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Actualisation auto 10s • {ETAT_WEB['statut']}</div>
+        <h2 style='color:#3fb950;margin-bottom:5px'>🤖 Simulation VM europe-west1 (10k€ ETH + 10k€ SOL)</h2>
+        <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Poches 4×2500€ • Mises 1200€ • Rebalance après 2 trades • {ETAT_WEB['statut']}</div>
 
         <div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:15px'>
           <div style='background:#161b22;padding:12px;border-radius:8px;border:1px solid #30363d'>
-            <div style='color:#8b949e;font-size:12px'>ETH-USDC GAIN CUMULÉ</div>
-            <div style='color:#3fb950;font-size:22px;font-weight:bold'>{ETAT_WEB['gain']:+.3f} $</div>
+            <div style='color:#8b949e;font-size:12px'>GAIN NET TOTAL (ETH + SOL)</div>
+            <div style='color:#3fb950;font-size:22px;font-weight:bold'>{total_cumul:+.2f} €</div>
           </div>
           <div style='background:#161b22;padding:12px;border-radius:8px;border:1px solid #30363d'>
             <div style='color:#8b949e;font-size:12px'>ETH TRADES / REBAL / ANN</div>
@@ -147,7 +141,7 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
           </div>
         </div>
 
-        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📊 Match Carnet Réel Bid/Ask (500$/500$ par actif)</h3>
+        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📊 Match VM europe-west1 (4×2500€ par actif | Mises 1200€)</h3>
         <table style='width:100%;border-collapse:collapse;background:#161b22;border-radius:8px;margin-bottom:15px;text-align:left'>
           <thead><tr style='color:#8b949e;font-size:11px;border-bottom:1px solid #30363d'>
             <th style='padding:8px 4px'>ACTIF</th><th style='padding:8px 4px'>GAIN NET</th><th style='padding:8px 4px'>ACTIVITÉ</th><th style='padding:8px 4px'>PIC / MOY</th>
@@ -169,9 +163,8 @@ WALLET_TEST_ADDR = "0xF9C78D9a367B444422868101A60B7fBA12f2c144"
 WALLET_TEST_PRIV = "7cc45b8f9ccb447b79b2a2eb240436244bfebe3c82f24c960f68577f4e6799d6"
 
 DUREE_MINUTES = 10080
-POCHE_INIT = 500.0
-MISE_MAX_TRADE = 250.0
-MISE_MIN_TRADE = 100.0
+POCHE_INIT = 2500.0
+MISE_FIXE_TRADE = 1200.0
 FRAIS_OKX_TAKER = 0.0010
 COOLDOWN_SECONDES = 12.0
 
@@ -182,17 +175,13 @@ SEPOLIA_RPC = "https://" + "".join(["sepolia", ".", "base", ".", "org"])
 UNI_QUOTER_ADDR = Web3.to_checksum_address("0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a")
 USDC_BASE = Web3.to_checksum_address("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913")
 WETH_BASE = Web3.to_checksum_address("0x4200000000000000000000000000000000000006")
-CBBTC_BASE = Web3.to_checksum_address("0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf")
 
 USDC_SOL = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 WSOL_SOL = "So11111111111111111111111111111111111111112"
-JUP_SOL = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"
 
 CONFIGS = [
-    {"nom": "ETH-USDC", "inst": "ETH-USDC", "reseau": "Base", "token": WETH_BASE, "dec": 18, "fee": 100, "gas": 0.03, "fail_gas": 0.0, "latence": 0.45, "reb_cost": 0.05, "reb_seuil": 0.25, "reb_sec": 180, "s_base": 0.00155, "s_skew": 0.00145},
-    {"nom": "cbBTC-USDC", "inst": "BTC-USDC", "reseau": "Base", "token": CBBTC_BASE, "dec": 8, "fee": 500, "gas": 0.03, "fail_gas": 0.0, "latence": 0.45, "reb_cost": 0.05, "reb_seuil": 0.25, "reb_sec": 180, "s_base": 0.00190, "s_skew": 0.00175},
-    {"nom": "SOL-USDC", "inst": "SOL-USDC", "reseau": "Solana", "mint": WSOL_SOL, "dec": 9, "gas": 0.025, "fail_gas": 0.025, "latence": 1.80, "reb_cost": 0.05, "reb_seuil": 0.25, "reb_sec": 30, "s_base": 0.00165, "s_skew": 0.00155},
-    {"nom": "JUP-USDC", "inst": "JUP-USDC", "reseau": "Solana", "mint": JUP_SOL, "dec": 6, "gas": 0.025, "fail_gas": 0.025, "latence": 1.80, "reb_cost": 0.20, "reb_seuil": 0.65, "reb_sec": 30, "s_base": 0.00210, "s_skew": 0.00195}
+    {"nom": "ETH-USDC", "inst": "ETH-USDC", "reseau": "Base", "token": WETH_BASE, "dec": 18, "fee": 100, "gas": 0.03, "fail_gas": 0.0, "latence": 0.25, "reb_cost": 0.05, "reb_sec": 180, "s_base": 0.00150, "s_skew": 0.00145},
+    {"nom": "SOL-USDC", "inst": "SOL-USDC", "reseau": "Solana", "mint": WSOL_SOL, "dec": 9, "gas": 0.025, "fail_gas": 0.025, "latence": 0.65, "reb_cost": 0.05, "reb_sec": 30, "s_base": 0.00160, "s_skew": 0.00155}
 ]
 
 UNI_ABI = [{
@@ -286,29 +275,32 @@ for cfg in CONFIGS:
     }
 
 archive = charger_stats_github()
-if archive:
+if archive and archive.get("version_calibrage") == "vm_10k_v4" and "bots_multi" in archive:
     ETAT_WEB.update(archive.get("etat", {}))
-    if archive.get("version_calibrage") == "reel_v3" and "bots_multi" in archive:
-        for k, v in archive["bots_multi"].items():
-            if k in BOTS:
-                BOTS[k].update(v)
-        DERNIERS_LOGS.extend(archive.get("logs", []))
-        ajouter_log(f"♻️ RESTAURATION V3 OK : ETH {BOTS['ETH-USDC']['gain_arbitrage_pur']:+.3f}$ | JUP {BOTS['JUP-USDC']['gain_arbitrage_pur']:+.3f}$")
-    else:
-        if "bots_multi" in archive and "ETH-USDC" in archive["bots_multi"]:
-            BOTS["ETH-USDC"].update(archive["bots_multi"]["ETH-USDC"])
-        elif "bot" in archive:
-            BOTS["ETH-USDC"].update(archive["bot"])
-        ajouter_log(f"♻️ CALIBRAGE V3 (CARNET RÉEL BID/ASK + FRAIS ÉCHEC SOLANA 0.025$) | ETH conservé : {BOTS['ETH-USDC']['gain_arbitrage_pur']:+.3f}$")
+    for k, v in archive["bots_multi"].items():
+        if k in BOTS:
+            BOTS[k].update(v)
+    DERNIERS_LOGS.extend(archive.get("logs", []))
+    ajouter_log(f"♻️ RESTAURATION VM 10k OK : ETH {BOTS['ETH-USDC']['gain_arbitrage_pur']:+.2f}€ | SOL {BOTS['SOL-USDC']['gain_arbitrage_pur']:+.2f}€")
 else:
-    ajouter_log(f"Connexion Base OK : {w3_main.is_connected()} | Démarrage Comparateur Carnet Réel V3")
+    ETAT_WEB["gain"] = 0.0
+    ETAT_WEB["trades"] = 0
+    ETAT_WEB["rebal"] = 0
+    ETAT_WEB["annules"] = 0
+    ETAT_WEB["max_a"] = 0.0
+    ETAT_WEB["max_v"] = 0.0
+    ETAT_WEB["sum_pos_a"] = 0.0
+    ETAT_WEB["cnt_pos_a"] = 0
+    ETAT_WEB["sum_pos_v"] = 0.0
+    ETAT_WEB["cnt_pos_v"] = 0
+    ajouter_log("🚀 DÉMARRAGE SIMULATION VM europe-west1 : 10 000€ ETH (4×2500€) + 10 000€ SOL (4×2500€) | Mises 1200€")
 
-ETAT_WEB["statut"] = "Surveillance active (Carnet Bid/Ask réel)"
+ETAT_WEB["statut"] = "Surveillance active (VM 10k€ x2)"
 sauvegarder_stats_github(log_ok=True)
 
 LOG_CSV = "journal_demo_okx_rebalance.csv"
 with open(LOG_CSV, "w", newline="") as f:
-    csv.writer(f).writerow(["date_heure", "actif", "action", "mise_usd", "sepolia_tx", "gain_net", "gain_cumule"])
+    csv.writer(f).writerow(["date_heure", "actif", "action", "mise_eur", "sepolia_tx", "gain_net", "gain_cumule"])
 
 def verifier_rebalance(b, p_act):
     cfg = b["cfg"]
@@ -316,7 +308,7 @@ def verifier_rebalance(b, p_act):
     if now < b["en_transfert_jusqua"]:
         return True
     poche_min = min(b["dex_usdc"], b["dex_token"] * p_act, b["okx_usdc"], b["okx_token"] * p_act)
-    if poche_min < MISE_MIN_TRADE and b["gain_depuis_rebalance"] >= cfg["reb_seuil"]:
+    if poche_min < MISE_FIXE_TRADE and b["gain_depuis_rebalance"] >= 0.50:
         cout_reb = cfg["reb_cost"]
         val_totale = b["dex_usdc"] + b["okx_usdc"] + (b["dex_token"] + b["okx_token"]) * p_act - cout_reb
         quart = val_totale / 4.0
@@ -334,8 +326,8 @@ def verifier_rebalance(b, p_act):
             ETAT_WEB["dex_usdc"] = b["dex_usdc"]
             ETAT_WEB["okx_usdc"] = b["okx_usdc"]
         now_s = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        msg = f"🔄 REBALANCE {cfg['reseau']} (-{cout_reb:.2f}$ | Pause {cfg['reb_sec']}s) -> Poches à {quart:.0f}$"
-        ajouter_log(f"[{now_s}] [{cfg['nom']}] {msg} | Cumul: {b['gain_arbitrage_pur']:+.2f} $")
+        msg = f"🔄 REBALANCE {cfg['reseau']} (-{cout_reb:.2f}€ | Pause {cfg['reb_sec']}s) -> Poches à {quart:.0f}€"
+        ajouter_log(f"[{now_s}] [{cfg['nom']}] {msg} | Cumul: {b['gain_arbitrage_pur']:+.2f} €")
         with open(LOG_CSV, "a", newline="") as f:
             csv.writer(f).writerow([now_s, cfg["nom"], msg, 0, "-", -cout_reb, round(b["gain_arbitrage_pur"], 3)])
         sauvegarder_stats_github(log_ok=True)
@@ -352,8 +344,8 @@ def check_actif(b):
         if verifier_rebalance(b, p_mid) or time.time() < b["pause_jusqua"]:
             return
 
-        mise_a = min(MISE_MAX_TRADE, b["dex_usdc"] - 1.0, (b["okx_token"] * bid_okx) * 0.98)
-        mise_v = min(MISE_MAX_TRADE, b["okx_usdc"] * 0.98, (b["dex_token"] * ask_okx) * 0.98)
+        can_a = (b["dex_usdc"] >= MISE_FIXE_TRADE + 1.0) and ((b["okx_token"] * bid_okx) >= MISE_FIXE_TRADE * 1.02)
+        can_v = (b["okx_usdc"] >= MISE_FIXE_TRADE * 1.02) and ((b["dex_token"] * ask_okx) >= MISE_FIXE_TRADE * 1.02)
 
         ratio_dex = b["dex_token"] / (b["dex_token"] + b["okx_token"] + 1e-9)
         seuil_a = cfg["s_skew"] if ratio_dex < 0.35 else cfg["s_base"]
@@ -362,13 +354,12 @@ def check_actif(b):
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         action = None
         delta_net = 0.0
-        mise_exec = 0.0
         tx_id = "-"
 
-        # Signal A : Achat DEX (Base/Solana) / Vente au BID réel OKX Europe
-        if mise_a >= MISE_MIN_TRADE:
-            qty_recue_dex = quote_achat_dex(cfg, mise_a)
-            p_achat_dex_net = mise_a / qty_recue_dex
+        # Signal A : Achat DEX (1200€) / Vente au BID réel OKX Europe
+        if can_a:
+            qty_recue_dex = quote_achat_dex(cfg, MISE_FIXE_TRADE)
+            p_achat_dex_net = MISE_FIXE_TRADE / qty_recue_dex
             spread_a = (bid_okx - p_achat_dex_net) / p_achat_dex_net
             sp_a_pct = spread_a * 100.0
             if sp_a_pct > 0:
@@ -388,14 +379,14 @@ def check_actif(b):
                 b["pause_jusqua"] = time.time() + COOLDOWN_SECONDES
                 time.sleep(cfg["latence"])
                 bid_okx_2, _ = lire_carnet_okx(cfg["inst"])
-                qty_recue_2 = quote_achat_dex(cfg, mise_a)
+                qty_recue_2 = quote_achat_dex(cfg, MISE_FIXE_TRADE)
 
                 gain_okx = qty_recue_2 * bid_okx_2 * (1.0 - FRAIS_OKX_TAKER)
-                profit_net = gain_okx - mise_a - cfg["gas"]
+                profit_net = gain_okx - MISE_FIXE_TRADE - cfg["gas"]
 
                 if profit_net > 0:
                     tx_id = executer_tx_sepolia()
-                    b["dex_usdc"] -= (mise_a + cfg["gas"])
+                    b["dex_usdc"] -= (MISE_FIXE_TRADE + cfg["gas"])
                     b["dex_token"] += qty_recue_2
                     b["okx_token"] -= qty_recue_2
                     b["okx_usdc"] += gain_okx
@@ -403,8 +394,7 @@ def check_actif(b):
                     b["gain_arbitrage_pur"] += profit_net
                     b["gain_depuis_rebalance"] += profit_net
                     delta_net = profit_net
-                    mise_exec = mise_a
-                    action = f"✅ GAGNÉ ACHAT (+{profit_net:.3f} $ | +{sp_a_pct:.2f}%)"
+                    action = f"✅ GAGNÉ ACHAT (+{profit_net:.2f} € | +{sp_a_pct:.2f}%)"
                 else:
                     b["annules_quoter"] += 1
                     frais_echec = cfg["fail_gas"]
@@ -412,11 +402,11 @@ def check_actif(b):
                         b["dex_usdc"] -= frais_echec
                         b["gain_arbitrage_pur"] -= frais_echec
                         delta_net = -frais_echec
-                    action = f"🛡️ ANNULÉ {cfg['reseau']} (-{frais_echec:.3f} $ gas)"
+                    action = f"🛡️ ANNULÉ {cfg['reseau']} (-{frais_echec:.3f} € gas)"
 
-        # Signal B : Achat à l'ASK réel OKX Europe / Vente DEX (Base/Solana)
-        if not action and mise_v >= MISE_MIN_TRADE:
-            qty_est_v = mise_v / ask_okx
+        # Signal B : Achat à l'ASK réel OKX Europe (1200€) / Vente DEX
+        if not action and can_v:
+            qty_est_v = MISE_FIXE_TRADE / ask_okx
             usdc_recu_dex = quote_vente_dex(cfg, qty_est_v)
             p_vente_dex_net = usdc_recu_dex / qty_est_v
             spread_v = (p_vente_dex_net - ask_okx) / ask_okx
@@ -438,10 +428,10 @@ def check_actif(b):
                 b["pause_jusqua"] = time.time() + COOLDOWN_SECONDES
                 time.sleep(cfg["latence"])
                 _, ask_okx_2 = lire_carnet_okx(cfg["inst"])
-                qty_okx_2 = mise_v / ask_okx_2
+                qty_okx_2 = MISE_FIXE_TRADE / ask_okx_2
                 usdc_recu_2 = quote_vente_dex(cfg, qty_okx_2)
 
-                cout_okx = mise_v * (1.0 + FRAIS_OKX_TAKER)
+                cout_okx = MISE_FIXE_TRADE * (1.0 + FRAIS_OKX_TAKER)
                 profit_net = usdc_recu_2 - cout_okx - cfg["gas"]
 
                 if profit_net > 0:
@@ -454,8 +444,7 @@ def check_actif(b):
                     b["gain_arbitrage_pur"] += profit_net
                     b["gain_depuis_rebalance"] += profit_net
                     delta_net = profit_net
-                    mise_exec = mise_v
-                    action = f"✅ GAGNÉ VENTE (+{profit_net:.3f} $ | +{sp_v_pct:.2f}%)"
+                    action = f"✅ GAGNÉ VENTE (+{profit_net:.2f} € | +{sp_v_pct:.2f}%)"
                 else:
                     b["annules_quoter"] += 1
                     frais_echec = cfg["fail_gas"]
@@ -463,7 +452,7 @@ def check_actif(b):
                         b["dex_usdc"] -= frais_echec
                         b["gain_arbitrage_pur"] -= frais_echec
                         delta_net = -frais_echec
-                    action = f"🛡️ ANNULÉ {cfg['reseau']} (-{frais_echec:.3f} $ gas)"
+                    action = f"🛡️ ANNULÉ {cfg['reseau']} (-{frais_echec:.3f} € gas)"
 
         if action:
             if cfg["nom"] == "ETH-USDC":
@@ -472,14 +461,14 @@ def check_actif(b):
                 ETAT_WEB["annules"] = b["annules_quoter"]
                 ETAT_WEB["dex_usdc"] = b["dex_usdc"]
                 ETAT_WEB["okx_usdc"] = b["okx_usdc"]
-            ajouter_log(f"[{now_str}] [{cfg['nom']}] {action} | Mise:{mise_exec:.0f}$ | TX:{tx_id} | Cumul: {b['gain_arbitrage_pur']:+.2f} $")
+            ajouter_log(f"[{now_str}] [{cfg['nom']}] {action} | Mise:{MISE_FIXE_TRADE:.0f}€ | TX:{tx_id} | Cumul: {b['gain_arbitrage_pur']:+.2f} €")
             with open(LOG_CSV, "a", newline="") as f:
-                csv.writer(f).writerow([now_str, cfg["nom"], action, round(mise_exec, 1), tx_id, round(delta_net, 3), round(b["gain_arbitrage_pur"], 3)])
+                csv.writer(f).writerow([now_str, cfg["nom"], action, MISE_FIXE_TRADE, tx_id, round(delta_net, 3), round(b["gain_arbitrage_pur"], 3)])
             sauvegarder_stats_github(log_ok=True)
     except Exception:
         pass
 
-ajouter_log("=== DÉMARRAGE COMPARATEUR CARNET RÉEL BID/ASK V3 (ETH, cbBTC, SOL, JUP) ===")
+ajouter_log("=== DÉMARRAGE SIMULATION VM europe-west1 (10k€ ETH + 10k€ SOL | Mises 1200€) ===")
 end_time = time.time() + (DUREE_MINUTES * 60)
 last_live = 0.0
 
@@ -505,7 +494,7 @@ while time.time() < end_time:
 
     if time.time() - last_live >= 900:
         now_l = datetime.now().strftime("%H:%M:%S")
-        resume = " | ".join(f"{k}:{v['gain_arbitrage_pur']:+.2f}$({v['trades_ok']}W)" for k, v in BOTS.items())
+        resume = " | ".join(f"{k}:{v['gain_arbitrage_pur']:+.2f}€({v['trades_ok']}W)" for k, v in BOTS.items())
         ajouter_log(f"[{now_l}] SCAN 15 MIN -> {resume}")
         sauvegarder_stats_github(log_ok=False)
         last_live = time.time()
