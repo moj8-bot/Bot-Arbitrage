@@ -38,7 +38,7 @@ def sauvegarder_stats_github(log_ok=False):
             if r_get.status_code == 200:
                 GH_SHA = r_get.json().get("sha")
         payload = {
-            "version_calibrage": "vm_10k_v5_anti_lag",
+            "version_calibrage": "vm_10k_v6_3actifs",
             "etat": ETAT_WEB,
             "bots_multi": {
                 k: {
@@ -54,7 +54,7 @@ def sauvegarder_stats_github(log_ok=False):
             "logs": DERNIERS_LOGS[:40]
         }
         b64 = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("utf-8")
-        body = {"message": "Sauvegarde auto v5 anti-lag RPC", "content": b64}
+        body = {"message": "Sauvegarde auto v6 3 actifs", "content": b64}
         if GH_SHA:
             body["sha"] = GH_SHA
         r_put = requests.put(url, headers=gh_headers(), json=body, timeout=5)
@@ -89,7 +89,7 @@ ETAT_WEB = {
     "sum_pos_v": 0.0, "cnt_pos_v": 0,
     "jour_courant": datetime.now().strftime("%Y-%m-%d"),
     "statut": "Démarrage..."
-    }
+}
 
 
 BOTS = {}
@@ -116,14 +116,14 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
         total_cumul = sum(b["gain_arbitrage_pur"] for b in BOTS.values())
         lignes_html = "".join(f"<div style='padding:6px 0;border-bottom:1px solid #222;font-family:monospace;font-size:13px'>{l}</div>" for l in DERNIERS_LOGS)
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
-        <meta http-equiv='refresh' content='10'><title>Bot VM 10k€ x2 Anti-Lag</title></head>
+        <meta http-equiv='refresh' content='10'><title>Bot VM 10k€ x3 Anti-Lag</title></head>
         <body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:15px;max-width:720px;margin:auto'>
-        <h2 style='color:#3fb950;margin-bottom:5px'>🤖 Simulation VM europe-west1 Anti-Lag (10k€ x2)</h2>
+        <h2 style='color:#3fb950;margin-bottom:5px'>🤖 Simulation VM europe-west1 (ETH + SOL + wstETH)</h2>
         <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Poches 4×2500€ • Mises 1200€ • Anti-bloc périmé (≤6s) • RPC Lag ignorés: {ETAT_WEB['rpc_lag']}</div>
 
         <div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:15px'>
           <div style='background:#161b22;padding:12px;border-radius:8px;border:1px solid #30363d'>
-            <div style='color:#8b949e;font-size:12px'>GAIN NET TOTAL (ETH + SOL)</div>
+            <div style='color:#8b949e;font-size:12px'>GAIN NET TOTAL (3 ACTIFS)</div>
             <div style='color:#3fb950;font-size:22px;font-weight:bold'>{total_cumul:+.2f} €</div>
           </div>
           <div style='background:#161b22;padding:12px;border-radius:8px;border:1px solid #30363d'>
@@ -172,15 +172,18 @@ JUP_HOST = "".join(["lite", "-", "api", ".", "jup", ".", "ag"])
 SEPOLIA_RPC = "https://" + "".join(["sepolia", ".", "base", ".", "org"])
 
 UNI_QUOTER_ADDR = Web3.to_checksum_address("0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a")
+AERO_QUOTER_ADDR = Web3.to_checksum_address("0x254cF9E1E6e233aa1AC962CB9B05b2cfeAaE15b0")
 USDC_BASE = Web3.to_checksum_address("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913")
 WETH_BASE = Web3.to_checksum_address("0x4200000000000000000000000000000000000006")
+WSTETH_BASE = Web3.to_checksum_address("0xc1CBa3fCea344f92D9239c08C0568f6F2F0ee452")
 
 USDC_SOL = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 WSOL_SOL = "So11111111111111111111111111111111111111112"
 
 CONFIGS = [
-    {"nom": "ETH-USDC", "inst": "ETH-USDC", "reseau": "Base", "token": WETH_BASE, "dec": 18, "fee": 100, "gas": 0.03, "fail_gas": 0.0, "latence": 0.25, "reb_cost": 0.05, "reb_sec": 180, "s_base": 0.00150, "s_skew": 0.00145},
-    {"nom": "SOL-USDC", "inst": "SOL-USDC", "reseau": "Solana", "mint": WSOL_SOL, "dec": 9, "gas": 0.025, "fail_gas": 0.025, "latence": 0.65, "reb_cost": 0.05, "reb_sec": 30, "s_base": 0.00160, "s_skew": 0.00155}
+    {"nom": "ETH-USDC", "mode": "CEX_DEX", "inst": "ETH-USDC", "reseau": "Base", "token": WETH_BASE, "dec": 18, "fee": 100, "gas": 0.03, "fail_gas": 0.0, "latence": 0.25, "reb_cost": 0.05, "reb_sec": 180, "s_base": 0.00150, "s_skew": 0.00145},
+    {"nom": "SOL-USDC", "mode": "CEX_DEX", "inst": "SOL-USDC", "reseau": "Solana", "mint": WSOL_SOL, "dec": 9, "gas": 0.025, "fail_gas": 0.025, "latence": 0.65, "reb_cost": 0.05, "reb_sec": 30, "s_base": 0.00160, "s_skew": 0.00155},
+    {"nom": "wstETH-WETH", "mode": "DEX_DEX", "inst": "ETH-USDC", "reseau": "Base Uni↔Aero", "uni_fee": 100, "aero_ts": 1, "gas": 0.035, "fail_gas": 0.02, "latence": 0.25, "reb_cost": 0.03, "reb_sec": 15, "s_base": 0.00055, "s_skew": 0.00050}
 ]
 
 UNI_ABI = [{
@@ -202,11 +205,31 @@ UNI_ABI = [{
     "type": "function"
 }]
 
+AERO_ABI = [{
+    "inputs": [{"components": [
+        {"internalType": "address", "name": "tokenIn", "type": "address"},
+        {"internalType": "address", "name": "tokenOut", "type": "address"},
+        {"internalType": "uint256", "name": "amountIn", "type": "uint256"},
+        {"internalType": "int24", "name": "tickSpacing", "type": "int24"},
+        {"internalType": "uint160", "name": "sqrtPriceLimitX96", "type": "uint160"}
+    ], "internalType": "struct IQuoterV2.QuoteExactInputSingleParams", "name": "params", "type": "tuple"}],
+    "name": "quoteExactInputSingle",
+    "outputs": [
+        {"internalType": "uint256", "name": "amountOut", "type": "uint256"},
+        {"internalType": "uint160", "name": "sqrtPriceX96After", "type": "uint160"},
+        {"internalType": "uint32", "name": "initializedTicksCrossed", "type": "uint32"},
+        {"internalType": "uint256", "name": "gasEstimate", "type": "uint256"}
+    ],
+    "stateMutability": "nonpayable",
+    "type": "function"
+}]
+
 RPC_MODE = "ALCHEMY PRIVÉ" if ALCHEMY_URL.startswith("http") else "MAINNET.BASE.ORG"
 rpc_actif = ALCHEMY_URL if ALCHEMY_URL.startswith("http") else "https://" + "".join(["mainnet", ".", "base", ".", "org"])
 w3_main = Web3(Web3.HTTPProvider(rpc_actif, request_kwargs={'timeout': 4}))
 w3_sepolia = Web3(Web3.HTTPProvider(SEPOLIA_RPC, request_kwargs={'timeout': 4}))
 uni_quoter = w3_main.eth.contract(address=UNI_QUOTER_ADDR, abi=UNI_ABI)
+aero_quoter = w3_main.eth.contract(address=AERO_QUOTER_ADDR, abi=AERO_ABI)
 
 
 def verifier_bloc_frais():
@@ -223,12 +246,21 @@ def lire_carnet_okx(inst_id):
     ask = float(d["askPx"])
     return bid, ask
 
+def quote_uni_base(token_in, token_out, amt_in_wei, fee=100):
+    verifier_bloc_frais()
+    res = uni_quoter.functions.quoteExactInputSingle((token_in, token_out, int(amt_in_wei), fee, 0)).call()
+    return int(next(iter(res)))
+
+def quote_aero_base(token_in, token_out, amt_in_wei, ts=1):
+    verifier_bloc_frais()
+    res = aero_quoter.functions.quoteExactInputSingle((token_in, token_out, int(amt_in_wei), ts, 0)).call()
+    return int(next(iter(res)))
+
 def quote_achat_dex(cfg, usdc_in):
     if cfg["reseau"] == "Base":
-        verifier_bloc_frais()
         amt_in = int(usdc_in * 10**6)
-        res = uni_quoter.functions.quoteExactInputSingle((USDC_BASE, cfg["token"], amt_in, cfg["fee"], 0)).call()
-        return int(next(iter(res))) / (10**cfg["dec"])
+        out_wei = quote_uni_base(USDC_BASE, cfg["token"], amt_in, cfg["fee"])
+        return out_wei / (10**cfg["dec"])
     else:
         amt_in = int(usdc_in * 10**6)
         url = f"https://{JUP_HOST}/swap/v1/quote?inputMint={USDC_SOL}&outputMint={cfg['mint']}&amount={amt_in}&slippageBps=50"
@@ -237,10 +269,9 @@ def quote_achat_dex(cfg, usdc_in):
 
 def quote_vente_dex(cfg, token_in):
     if cfg["reseau"] == "Base":
-        verifier_bloc_frais()
         amt_in = int(token_in * (10**cfg["dec"]))
-        res = uni_quoter.functions.quoteExactInputSingle((cfg["token"], USDC_BASE, amt_in, cfg["fee"], 0)).call()
-        return int(next(iter(res))) / 10**6
+        out_usdc = quote_uni_base(cfg["token"], USDC_BASE, amt_in, cfg["fee"])
+        return out_usdc / 10**6
     else:
         amt_in = int(token_in * (10**cfg["dec"]))
         url = f"https://{JUP_HOST}/swap/v1/quote?inputMint={cfg['mint']}&outputMint={USDC_SOL}&amount={amt_in}&slippageBps=50"
@@ -270,27 +301,45 @@ for cfg in CONFIGS:
         b_init, a_init = lire_carnet_okx(cfg["inst"])
         p_init = (b_init + a_init) / 2.0
     except Exception:
-        p_init = 1.0
-    qty_init = POCHE_INIT / p_init
-    BOTS[cfg["nom"]] = {
-        "cfg": cfg, "reseau": cfg["reseau"],
-        "okx_usdc": POCHE_INIT, "okx_token": qty_init,
-        "dex_usdc": POCHE_INIT, "dex_token": qty_init,
-        "prix_actuel": p_init,
-        "trades_ok": 0, "annules_quoter": 0, "nb_rebalances": 0,
-        "gain_arbitrage_pur": 0.0, "gain_depuis_rebalance": 0.0,
-        "max_a": 0.0, "max_v": 0.0, "sum_pos": 0.0, "cnt_pos": 0,
-        "pause_jusqua": 0.0, "en_transfert_jusqua": 0.0
-    }
+        p_init = 1500.0
+    if cfg["mode"] == "DEX_DEX":
+        p_weth = p_init
+        try:
+            ratio_wst = quote_uni_base(WSTETH_BASE, WETH_BASE, 10**18, 100) / 1e18
+        except Exception:
+            ratio_wst = 1.185
+        p_wsteth = p_weth * ratio_wst
+        BOTS[cfg["nom"]] = {
+            "cfg": cfg, "reseau": cfg["reseau"],
+            "okx_usdc": POCHE_INIT, "okx_token": POCHE_INIT / p_wsteth,
+            "dex_usdc": POCHE_INIT, "dex_token": POCHE_INIT / p_wsteth,
+            "prix_actuel": p_weth, "ratio_wst": ratio_wst,
+            "trades_ok": 0, "annules_quoter": 0, "nb_rebalances": 0,
+            "gain_arbitrage_pur": 0.0, "gain_depuis_rebalance": 0.0,
+            "max_a": 0.0, "max_v": 0.0, "sum_pos": 0.0, "cnt_pos": 0,
+            "pause_jusqua": 0.0, "en_transfert_jusqua": 0.0
+        }
+    else:
+        qty_init = POCHE_INIT / p_init
+        BOTS[cfg["nom"]] = {
+            "cfg": cfg, "reseau": cfg["reseau"],
+            "okx_usdc": POCHE_INIT, "okx_token": qty_init,
+            "dex_usdc": POCHE_INIT, "dex_token": qty_init,
+            "prix_actuel": p_init,
+            "trades_ok": 0, "annules_quoter": 0, "nb_rebalances": 0,
+            "gain_arbitrage_pur": 0.0, "gain_depuis_rebalance": 0.0,
+            "max_a": 0.0, "max_v": 0.0, "sum_pos": 0.0, "cnt_pos": 0,
+            "pause_jusqua": 0.0, "en_transfert_jusqua": 0.0
+        }
 
 archive = charger_stats_github()
-if archive and archive.get("version_calibrage") == "vm_10k_v5_anti_lag" and "bots_multi" in archive:
+if archive and archive.get("version_calibrage") == "vm_10k_v6_3actifs" and "bots_multi" in archive:
     ETAT_WEB.update(archive.get("etat", {}))
     for k, v in archive["bots_multi"].items():
         if k in BOTS:
             BOTS[k].update(v)
     DERNIERS_LOGS.extend(archive.get("logs", []))
-    ajouter_log(f"♻️ RESTAURATION ANTI-LAG OK ({RPC_MODE}) : ETH {BOTS['ETH-USDC']['gain_arbitrage_pur']:+.2f}€ | SOL {BOTS['SOL-USDC']['gain_arbitrage_pur']:+.2f}€")
+    ajouter_log(f"♻️ RESTAURATION V6 OK ({RPC_MODE}) : ETH {BOTS['ETH-USDC']['gain_arbitrage_pur']:+.2f}€ | wstETH {BOTS['wstETH-WETH']['gain_arbitrage_pur']:+.2f}€")
 else:
     ETAT_WEB["gain"] = 0.0
     ETAT_WEB["trades"] = 0
@@ -303,9 +352,9 @@ else:
     ETAT_WEB["cnt_pos_a"] = 0
     ETAT_WEB["sum_pos_v"] = 0.0
     ETAT_WEB["cnt_pos_v"] = 0
-    ajouter_log(f"🚀 DÉMARRAGE V5 ANTI-LAG ({RPC_MODE} : {w3_main.is_connected()}) | 10k€ ETH + 10k€ SOL | Mises 1200€")
+    ajouter_log(f"🚀 DÉMARRAGE V6 3 ACTIFS ({RPC_MODE} : {w3_main.is_connected()}) | ETH + SOL + wstETH Base (10k€ chacun)")
 
-ETAT_WEB["statut"] = f"Surveillance active ({RPC_MODE})"
+ETAT_WEB["statut"] = f"Surveillance active 3 actifs ({RPC_MODE})"
 sauvegarder_stats_github(log_ok=True)
 
 LOG_CSV = "journal_demo_okx_rebalance.csv"
@@ -317,6 +366,28 @@ def verifier_rebalance(b, p_act):
     now = time.time()
     if now < b["en_transfert_jusqua"]:
         return True
+    if cfg["mode"] == "DEX_DEX":
+        p_wst = p_act * b.get("ratio_wst", 1.185)
+        poche_min = min(b["dex_usdc"], b["dex_token"] * p_wst, b["okx_usdc"], b["okx_token"] * p_wst)
+        if poche_min < MISE_FIXE_TRADE and b["gain_depuis_rebalance"] >= 0.30:
+            cout_reb = cfg["reb_cost"]
+            val_totale = b["dex_usdc"] + b["okx_usdc"] + (b["dex_token"] + b["okx_token"]) * p_wst - cout_reb
+            quart = val_totale / 4.0
+            b["dex_usdc"] = quart
+            b["okx_usdc"] = quart
+            b["dex_token"] = quart / p_wst
+            b["okx_token"] = quart / p_wst
+            b["gain_arbitrage_pur"] -= cout_reb
+            b["gain_depuis_rebalance"] = 0.0
+            b["nb_rebalances"] += 1
+            b["en_transfert_jusqua"] = now + cfg["reb_sec"]
+            now_s = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            msg = f"🔄 REBALANCE Base WETH/wstETH (-{cout_reb:.2f}€) -> Poches à {quart:.0f}€"
+            ajouter_log(f"[{now_s}] [{cfg['nom']}] {msg} | Cumul: {b['gain_arbitrage_pur']:+.2f} €")
+            sauvegarder_stats_github(log_ok=True)
+            return True
+        return False
+
     poche_min = min(b["dex_usdc"], b["dex_token"] * p_act, b["okx_usdc"], b["okx_token"] * p_act)
     if poche_min < MISE_FIXE_TRADE and b["gain_depuis_rebalance"] >= 0.50:
         cout_reb = cfg["reb_cost"]
@@ -345,8 +416,111 @@ def verifier_rebalance(b, p_act):
     return False
 
 
+def check_dex_dex(b):
+    cfg = b["cfg"]
+    try:
+        bid_eth, ask_eth = lire_carnet_okx("ETH-USDC")
+        p_weth = (bid_eth + ask_eth) / 2.0
+        b["prix_actuel"] = p_weth
+        if verifier_rebalance(b, p_weth) or time.time() < b["pause_jusqua"]:
+            return
+
+        weth_in_wei = int((MISE_FIXE_TRADE / p_weth) * 1e18)
+        wst_via_uni = quote_uni_base(WETH_BASE, WSTETH_BASE, weth_in_wei, cfg["uni_fee"])
+        wst_via_aero = quote_aero_base(WETH_BASE, WSTETH_BASE, weth_in_wei, cfg["aero_ts"])
+        b["ratio_wst"] = (weth_in_wei / max(wst_via_uni, 1))
+
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        action = None
+        delta_net = 0.0
+        tx_id = "-"
+
+        # Sens A : Achat wstETH sur Aerodrome -> Vente sur Uniswap Base
+        if wst_via_aero > wst_via_uni:
+            weth_retour = quote_uni_base(WSTETH_BASE, WETH_BASE, wst_via_aero, cfg["uni_fee"])
+            spread_a = (weth_retour - weth_in_wei) / weth_in_wei
+            sp_a_pct = spread_a * 100.0
+            if sp_a_pct > 0:
+                if sp_a_pct > b["max_a"]:
+                    b["max_a"] = sp_a_pct
+                b["sum_pos"] += sp_a_pct
+                b["cnt_pos"] += 1
+
+            if spread_a > cfg["s_base"]:
+                b["pause_jusqua"] = time.time() + COOLDOWN_SECONDES
+                time.sleep(cfg["latence"])
+                wst_2 = quote_aero_base(WETH_BASE, WSTETH_BASE, weth_in_wei, cfg["aero_ts"])
+                weth_ret_2 = quote_uni_base(WSTETH_BASE, WETH_BASE, wst_2, cfg["uni_fee"])
+                profit_eur = ((weth_ret_2 - weth_in_wei) / 1e18) * p_weth - cfg["gas"]
+
+                if profit_eur > 0:
+                    tx_id = executer_tx_sepolia()
+                    b["dex_usdc"] -= (MISE_FIXE_TRADE + cfg["gas"])
+                    b["dex_token"] += (wst_2 / 1e18)
+                    b["okx_token"] -= (wst_2 / 1e18)
+                    b["okx_usdc"] += (weth_ret_2 / 1e18) * p_weth
+                    b["trades_ok"] += 1
+                    b["gain_arbitrage_pur"] += profit_eur
+                    b["gain_depuis_rebalance"] += profit_eur
+                    delta_net = profit_eur
+                    action = f"✅ GAGNÉ AERO→UNI (+{profit_eur:.2f} € | +{sp_a_pct:.3f}%)"
+                else:
+                    b["annules_quoter"] += 1
+                    b["dex_usdc"] -= cfg["fail_gas"]
+                    b["gain_arbitrage_pur"] -= cfg["fail_gas"]
+                    delta_net = -cfg["fail_gas"]
+                    action = f"🛡️ ANNULÉ MEV Base (-{cfg['fail_gas']:.3f} € gas)"
+
+        # Sens B : Achat wstETH sur Uniswap Base -> Vente sur Aerodrome
+        if not action and wst_via_uni > wst_via_aero:
+            weth_retour = quote_aero_base(WSTETH_BASE, WETH_BASE, wst_via_uni, cfg["aero_ts"])
+            spread_v = (weth_retour - weth_in_wei) / weth_in_wei
+            sp_v_pct = spread_v * 100.0
+            if sp_v_pct > 0:
+                if sp_v_pct > b["max_v"]:
+                    b["max_v"] = sp_v_pct
+                b["sum_pos"] += sp_v_pct
+                b["cnt_pos"] += 1
+
+            if spread_v > cfg["s_base"]:
+                b["pause_jusqua"] = time.time() + COOLDOWN_SECONDES
+                time.sleep(cfg["latence"])
+                wst_2 = quote_uni_base(WETH_BASE, WSTETH_BASE, weth_in_wei, cfg["uni_fee"])
+                weth_ret_2 = quote_aero_base(WSTETH_BASE, WETH_BASE, wst_2, cfg["aero_ts"])
+                profit_eur = ((weth_ret_2 - weth_in_wei) / 1e18) * p_weth - cfg["gas"]
+
+                if profit_eur > 0:
+                    tx_id = executer_tx_sepolia()
+                    b["okx_usdc"] -= MISE_FIXE_TRADE
+                    b["okx_token"] += (wst_2 / 1e18)
+                    b["dex_token"] -= (wst_2 / 1e18)
+                    b["dex_usdc"] += ((weth_ret_2 / 1e18) * p_weth - cfg["gas"])
+                    b["trades_ok"] += 1
+                    b["gain_arbitrage_pur"] += profit_eur
+                    b["gain_depuis_rebalance"] += profit_eur
+                    delta_net = profit_eur
+                    action = f"✅ GAGNÉ UNI→AERO (+{profit_eur:.2f} € | +{sp_v_pct:.3f}%)"
+                else:
+                    b["annules_quoter"] += 1
+                    b["dex_usdc"] -= cfg["fail_gas"]
+                    b["gain_arbitrage_pur"] -= cfg["fail_gas"]
+                    delta_net = -cfg["fail_gas"]
+                    action = f"🛡️ ANNULÉ MEV Base (-{cfg['fail_gas']:.3f} € gas)"
+
+        if action:
+            ajouter_log(f"[{now_str}] [{cfg['nom']}] {action} | Mise:{MISE_FIXE_TRADE:.0f}€ | TX:{tx_id} | Cumul: {b['gain_arbitrage_pur']:+.2f} €")
+            with open(LOG_CSV, "a", newline="") as f:
+                csv.writer(f).writerow([now_str, cfg["nom"], action, MISE_FIXE_TRADE, tx_id, round(delta_net, 3), round(b["gain_arbitrage_pur"], 3)])
+            sauvegarder_stats_github(log_ok=True)
+    except Exception:
+        pass
+
+
 def check_actif(b):
     cfg = b["cfg"]
+    if cfg["mode"] == "DEX_DEX":
+        check_dex_dex(b)
+        return
     try:
         bid_okx, ask_okx = lire_carnet_okx(cfg["inst"])
         p_mid = (bid_okx + ask_okx) / 2.0
@@ -478,7 +652,7 @@ def check_actif(b):
     except Exception:
         pass
 
-ajouter_log(f"=== DÉMARRAGE V5 ANTI-LAG ({RPC_MODE}) | 10k€ ETH + 10k€ SOL | Mises 1200€ ===")
+ajouter_log(f"=== DÉMARRAGE V6 3 ACTIFS ({RPC_MODE}) | ETH + SOL + wstETH Base (10k€ chacun) ===")
 end_time = time.time() + (DUREE_MINUTES * 60)
 last_live = 0.0
 
@@ -508,4 +682,5 @@ while time.time() < end_time:
         ajouter_log(f"[{now_l}] SCAN 15 MIN -> {resume}")
         sauvegarder_stats_github(log_ok=False)
         last_live = time.time()
-        
+
+
