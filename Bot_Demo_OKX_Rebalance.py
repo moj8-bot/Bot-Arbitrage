@@ -37,9 +37,8 @@ def sauvegarder_stats_github(log_ok=False):
             r_get = requests.get(url, headers=gh_headers(), timeout=4)
             if r_get.status_code == 200:
                 GH_SHA = r_get.json().get("sha")
-        eth_b = BOTS["ETH-USDC"]
         payload = {
-            "version_calibrage": "vm_10k_v4",
+            "version_calibrage": "vm_10k_v5_anti_lag",
             "etat": ETAT_WEB,
             "bots_multi": {
                 k: {
@@ -55,7 +54,7 @@ def sauvegarder_stats_github(log_ok=False):
             "logs": DERNIERS_LOGS[:40]
         }
         b64 = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("utf-8")
-        body = {"message": "Sauvegarde auto VM 10k v4", "content": b64}
+        body = {"message": "Sauvegarde auto v5 anti-lag RPC", "content": b64}
         if GH_SHA:
             body["sha"] = GH_SHA
         r_put = requests.put(url, headers=gh_headers(), json=body, timeout=5)
@@ -82,7 +81,7 @@ def charger_stats_github():
     return None
 
 ETAT_WEB = {
-    "gain": 0.0, "trades": 0, "rebal": 0, "annules": 0,
+    "gain": 0.0, "trades": 0, "rebal": 0, "annules": 0, "rpc_lag": 0,
     "dex_usdc": 2500.0, "okx_usdc": 2500.0,
     "sp_a": 0.0, "sp_v": 0.0,
     "max_a": 0.0, "max_v": 0.0,
@@ -90,7 +89,7 @@ ETAT_WEB = {
     "sum_pos_v": 0.0, "cnt_pos_v": 0,
     "jour_courant": datetime.now().strftime("%Y-%m-%d"),
     "statut": "Démarrage..."
-}
+    }
 
 
 BOTS = {}
@@ -117,10 +116,10 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
         total_cumul = sum(b["gain_arbitrage_pur"] for b in BOTS.values())
         lignes_html = "".join(f"<div style='padding:6px 0;border-bottom:1px solid #222;font-family:monospace;font-size:13px'>{l}</div>" for l in DERNIERS_LOGS)
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
-        <meta http-equiv='refresh' content='10'><title>Bot VM 10k€ x2</title></head>
+        <meta http-equiv='refresh' content='10'><title>Bot VM 10k€ x2 Anti-Lag</title></head>
         <body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:15px;max-width:720px;margin:auto'>
-        <h2 style='color:#3fb950;margin-bottom:5px'>🤖 Simulation VM europe-west1 (10k€ ETH + 10k€ SOL)</h2>
-        <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Poches 4×2500€ • Mises 1200€ • Rebalance après 2 trades • {ETAT_WEB['statut']}</div>
+        <h2 style='color:#3fb950;margin-bottom:5px'>🤖 Simulation VM europe-west1 Anti-Lag (10k€ x2)</h2>
+        <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Poches 4×2500€ • Mises 1200€ • Anti-bloc périmé (≤6s) • RPC Lag ignorés: {ETAT_WEB['rpc_lag']}</div>
 
         <div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:15px'>
           <div style='background:#161b22;padding:12px;border-radius:8px;border:1px solid #30363d'>
@@ -203,11 +202,19 @@ UNI_ABI = [{
     "type": "function"
 }]
 
-rpc_actif = ALCHEMY_URL if ALCHEMY_URL.startswith("http") else "https://" + "".join(["base", "-", "rpc", ".", "publicnode", ".", "com"])
+RPC_MODE = "ALCHEMY PRIVÉ" if ALCHEMY_URL.startswith("http") else "MAINNET.BASE.ORG"
+rpc_actif = ALCHEMY_URL if ALCHEMY_URL.startswith("http") else "https://" + "".join(["mainnet", ".", "base", ".", "org"])
 w3_main = Web3(Web3.HTTPProvider(rpc_actif, request_kwargs={'timeout': 4}))
 w3_sepolia = Web3(Web3.HTTPProvider(SEPOLIA_RPC, request_kwargs={'timeout': 4}))
 uni_quoter = w3_main.eth.contract(address=UNI_QUOTER_ADDR, abi=UNI_ABI)
 
+
+def verifier_bloc_frais():
+    bloc = w3_main.eth.get_block("latest")
+    retard = time.time() - int(bloc["timestamp"])
+    if retard > 6.0:
+        ETAT_WEB["rpc_lag"] += 1
+        raise ValueError("Bloc Base perime")
 
 def lire_carnet_okx(inst_id):
     r = requests.get(f"https://{OKX_HOST}/api/v5/market/ticker?instId={inst_id}", timeout=3).json()
@@ -218,6 +225,7 @@ def lire_carnet_okx(inst_id):
 
 def quote_achat_dex(cfg, usdc_in):
     if cfg["reseau"] == "Base":
+        verifier_bloc_frais()
         amt_in = int(usdc_in * 10**6)
         res = uni_quoter.functions.quoteExactInputSingle((USDC_BASE, cfg["token"], amt_in, cfg["fee"], 0)).call()
         return int(next(iter(res))) / (10**cfg["dec"])
@@ -229,6 +237,7 @@ def quote_achat_dex(cfg, usdc_in):
 
 def quote_vente_dex(cfg, token_in):
     if cfg["reseau"] == "Base":
+        verifier_bloc_frais()
         amt_in = int(token_in * (10**cfg["dec"]))
         res = uni_quoter.functions.quoteExactInputSingle((cfg["token"], USDC_BASE, amt_in, cfg["fee"], 0)).call()
         return int(next(iter(res))) / 10**6
@@ -275,27 +284,28 @@ for cfg in CONFIGS:
     }
 
 archive = charger_stats_github()
-if archive and archive.get("version_calibrage") == "vm_10k_v4" and "bots_multi" in archive:
+if archive and archive.get("version_calibrage") == "vm_10k_v5_anti_lag" and "bots_multi" in archive:
     ETAT_WEB.update(archive.get("etat", {}))
     for k, v in archive["bots_multi"].items():
         if k in BOTS:
             BOTS[k].update(v)
     DERNIERS_LOGS.extend(archive.get("logs", []))
-    ajouter_log(f"♻️ RESTAURATION VM 10k OK : ETH {BOTS['ETH-USDC']['gain_arbitrage_pur']:+.2f}€ | SOL {BOTS['SOL-USDC']['gain_arbitrage_pur']:+.2f}€")
+    ajouter_log(f"♻️ RESTAURATION ANTI-LAG OK ({RPC_MODE}) : ETH {BOTS['ETH-USDC']['gain_arbitrage_pur']:+.2f}€ | SOL {BOTS['SOL-USDC']['gain_arbitrage_pur']:+.2f}€")
 else:
     ETAT_WEB["gain"] = 0.0
     ETAT_WEB["trades"] = 0
     ETAT_WEB["rebal"] = 0
     ETAT_WEB["annules"] = 0
+    ETAT_WEB["rpc_lag"] = 0
     ETAT_WEB["max_a"] = 0.0
     ETAT_WEB["max_v"] = 0.0
     ETAT_WEB["sum_pos_a"] = 0.0
     ETAT_WEB["cnt_pos_a"] = 0
     ETAT_WEB["sum_pos_v"] = 0.0
     ETAT_WEB["cnt_pos_v"] = 0
-    ajouter_log("🚀 DÉMARRAGE SIMULATION VM europe-west1 : 10 000€ ETH (4×2500€) + 10 000€ SOL (4×2500€) | Mises 1200€")
+    ajouter_log(f"🚀 DÉMARRAGE V5 ANTI-LAG ({RPC_MODE} : {w3_main.is_connected()}) | 10k€ ETH + 10k€ SOL | Mises 1200€")
 
-ETAT_WEB["statut"] = "Surveillance active (VM 10k€ x2)"
+ETAT_WEB["statut"] = f"Surveillance active ({RPC_MODE})"
 sauvegarder_stats_github(log_ok=True)
 
 LOG_CSV = "journal_demo_okx_rebalance.csv"
@@ -468,7 +478,7 @@ def check_actif(b):
     except Exception:
         pass
 
-ajouter_log("=== DÉMARRAGE SIMULATION VM europe-west1 (10k€ ETH + 10k€ SOL | Mises 1200€) ===")
+ajouter_log(f"=== DÉMARRAGE V5 ANTI-LAG ({RPC_MODE}) | 10k€ ETH + 10k€ SOL | Mises 1200€ ===")
 end_time = time.time() + (DUREE_MINUTES * 60)
 last_live = 0.0
 
