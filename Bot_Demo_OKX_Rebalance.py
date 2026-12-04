@@ -460,8 +460,8 @@ def check_algos_court_terme():
         HIST_SOL.append((now, mid_sol))
         HIST_ETH.append((now, mid_eth))
 
-        # --- ALGO 1 : FADE SPOOFING (Contre-pied des murs >= 7.5x) ---
-        a1 = ALGOS_CT["1. Fade Spoofing (SOL)"]
+        # --- ALGO 1 : OBI CARNET PRO (Sens normal filtré >= 6.0x + anti-spoof 0.6s) ---
+        a1 = ALGOS_CT["1. OBI Carnet Pro (SOL)"]
         ratio_obi = vbid_sol / max(vask_sol, 1.0)
         inv_obi = vask_sol / max(vbid_sol, 1.0)
         a1["signal_live"] = f"Ratio B/A: {ratio_obi:.2f}x"
@@ -469,31 +469,30 @@ def check_algos_court_terme():
         if a1["pos"]:
             p = a1["pos"]
             pnl_pct = ((bid_sol - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - ask_sol) / p["entree"])
-            if pnl_pct >= 0.0035 or pnl_pct <= -0.0018 or (now - p["t"]) >= 600:
+            if pnl_pct >= 0.0035 or pnl_pct <= -0.0014 or (now - p["t"]) >= 300:
                 pnl_net = MISE_FIXE_TRADE * (pnl_pct - 2 * FRAIS_HL_TAKER)
                 a1["gain"] += pnl_net
                 maj_dd(a1)
-                if pnl_net > 0:
-                    a1["wins"] += 1
-                else:
-                    a1["losses"] += 1
+                a1["wins" if pnl_net > 0 else "losses"] += 1
                 a1["pos"] = None
-                a1["cooldown"] = now + 30
-                ajouter_log(f"[{now_s}] [1. Fade SOL] {'✅ TP' if pnl_net>0 else '🛑 SL'} ({pnl_net:+.2f}€) | Cumul: {a1['gain']:+.2f}€")
+                a1["cooldown"] = now + 45
+                ajouter_log(f"[{now_s}] [1. OBI Pro] {'✅ TP' if pnl_net>0 else '🛑 SL'} ({pnl_net:+.2f}€) | Cumul: {a1['gain']:+.2f}€")
                 sauvegarder_stats_github(log_ok=True)
-        elif now >= a1["cooldown"] and (ratio_obi >= 7.5 or inv_obi >= 7.5):
-            # Contre-pied : mur d'achat géant -> SHORT | mur de vente géant -> LONG
-            sens = "SHORT" if ratio_obi >= 7.5 else "LONG"
-            px_init = bid_sol if sens == "SHORT" else ask_sol
-            time.sleep(0.25)
-            b2, a2, _, _ = lire_l2_hyperliquid("SOL")
-            px_exec = b2 if sens == "SHORT" else a2
-            if abs(px_exec - px_init) / px_init <= 0.0004:
+        elif now >= a1["cooldown"] and (vbid_sol + vask_sol) >= 150000 and (ratio_obi >= 6.0 or inv_obi >= 6.0):
+            sens = "LONG" if ratio_obi >= 6.0 else "SHORT"
+            px_init = ask_sol if sens == "LONG" else bid_sol
+            time.sleep(0.60)
+            b2, a2, vb2, va2 = lire_l2_hyperliquid("SOL")
+            px_exec = a2 if sens == "LONG" else b2
+            gliss = abs(px_exec - px_init) / px_init
+            mur_tient = (vb2 / max(va2, 1.0)) >= 4.5 if sens == "LONG" else (va2 / max(vb2, 1.0)) >= 4.5
+            if gliss <= 0.0003 and mur_tient:
                 a1["pos"] = {"sens": sens, "entree": px_exec, "t": time.time()}
-                ajouter_log(f"[{now_s}] [1. Fade SOL] ⚡ CONTRE-PIED {sens} @ {px_exec:.2f}$ (Mur {max(ratio_obi, inv_obi):.1f}x)")
+                ajouter_log(f"[{now_s}] [1. OBI Pro] ⚡ ENTRÉE {sens} @ {px_exec:.2f}$ (Mur {max(ratio_obi, inv_obi):.1f}x)")
             else:
                 a1["annules"] += 1
-                a1["cooldown"] = now + 15
+                a1["cooldown"] = now + 20
+
 
         # --- ALGO 2 : SPIKE REVERSAL (Choc >= 1.10% en 60s + début de rebond) ---
         a2_algo = ALGOS_CT["2. Spike Reversal (ETH/SOL)"]
