@@ -101,10 +101,10 @@ ETAT_WEB = {
 
 BOTS = {}
 ALGOS_CT = {
-    "1. Fade Spoofing (SOL)": {
-        "desc": "Contre-pied L2 ≥7.5x • TP +0.35% / SL -0.18%",
+    "1. OBI Carnet Pro (SOL)": {
+        "desc": "Mur réel ≥6.0x (0.6s) + Vol>150k$ • TP +0.35% / SL -0.14%",
         "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0,
-        "pos": None, "cooldown": 0.0, "signal_live": "Scan murs ≥7.5x..."
+        "pos": None, "cooldown": 0.0, "signal_live": "Scan L2 Pro..."
     },
     "2. Spike Reversal (ETH/SOL)": {
         "desc": "Choc ≥1.10%/60s + rebond • TP +0.40% / SL -0.22%",
