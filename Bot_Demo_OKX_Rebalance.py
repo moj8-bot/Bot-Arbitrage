@@ -384,9 +384,9 @@ if archive and archive.get("version_calibrage") == "vm_10k_v6_3actifs" and "bots
         if k in BOTS:
             BOTS[k].update(v)
         if "algos_ct" in archive:
-        for k, v in archive["algos_ct"].items():
-            if k in ALGOS_CT:
-                ALGOS_CT[k].update(v)
+            for k, v in archive["algos_ct"].items():
+                if k in ALGOS_CT:
+                    ALGOS_CT[k].update(v)
     DERNIERS_LOGS.extend(archive.get("logs", []))
     ajouter_log(f"♻️ RESTAURATION 6 STRATÉGIES OK : ETH {BOTS['ETH-USDC']['gain_arbitrage_pur']:+.2f}€")
 else:
