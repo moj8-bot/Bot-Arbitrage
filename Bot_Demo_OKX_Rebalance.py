@@ -459,7 +459,7 @@ def check_algos_court_terme():
         HIST_SOL.append((now, mid_sol))
         HIST_ETH.append((now, mid_eth))
 
-        # --- ALGO 1 : ORDER BOOK IMBALANCE (SOL L2 Hyperliquid) ---
+        # --- ALGO 1 : ORDER BOOK IMBALANCE (SOL L2 Hyperliquid - 100% TAKER RÉEL) ---
         a1 = ALGOS_CT["1. OBI Carnet (SOL)"]
         ratio_obi = vbid_sol / max(vask_sol, 1.0)
         inv_obi = vask_sol / max(vbid_sol, 1.0)
@@ -468,8 +468,8 @@ def check_algos_court_terme():
         if a1["pos"]:
             p = a1["pos"]
             pnl_pct = ((bid_sol - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - ask_sol) / p["entree"])
-            if pnl_pct >= 0.0018 or pnl_pct <= -0.0012 or (now - p["t"]) >= 180:
-                pnl_net = MISE_FIXE_TRADE * (pnl_pct - FRAIS_HL_MAKER - FRAIS_HL_TAKER)
+            if pnl_pct >= 0.0020 or pnl_pct <= -0.0012 or (now - p["t"]) >= 180:
+                pnl_net = MISE_FIXE_TRADE * (pnl_pct - 2 * FRAIS_HL_TAKER)
                 a1["gain"] += pnl_net
                 maj_dd(a1)
                 if pnl_net > 0:
@@ -482,14 +482,18 @@ def check_algos_court_terme():
                 sauvegarder_stats_github(log_ok=True)
         elif now >= a1["cooldown"] and (ratio_obi >= 3.5 or inv_obi >= 3.5):
             sens = "LONG" if ratio_obi >= 3.5 else "SHORT"
+            px_init = ask_sol if sens == "LONG" else bid_sol
             time.sleep(0.25)
             b2, a2, vb2, va2 = lire_l2_hyperliquid("SOL")
-            if (sens == "LONG" and (vb2 / max(va2, 1.0)) >= 2.8) or (sens == "SHORT" and (va2 / max(vb2, 1.0)) >= 2.8):
-                a1["pos"] = {"sens": sens, "entree": a2 if sens == "LONG" else b2, "t": time.time()}
-                ajouter_log(f"[{now_s}] [1. OBI SOL] ⚡ ENTRÉE {sens} @ {a1['pos']['entree']:.2f}$ (Ratio {max(ratio_obi, inv_obi):.1f}x)")
+            px_exec = a2 if sens == "LONG" else b2
+            glissement = abs(px_exec - px_init) / px_init
+            if glissement <= 0.0003 and ((sens == "LONG" and (vb2 / max(va2, 1.0)) >= 2.8) or (sens == "SHORT" and (va2 / max(vb2, 1.0)) >= 2.8)):
+                a1["pos"] = {"sens": sens, "entree": px_exec, "t": time.time()}
+                ajouter_log(f"[{now_s}] [1. OBI SOL] ⚡ ENTRÉE {sens} @ {px_exec:.2f}$ (Ratio {max(ratio_obi, inv_obi):.1f}x)")
             else:
                 a1["annules"] += 1
                 a1["cooldown"] = now + 10
+
 
         # --- ALGO 2 : SPIKE / LIQUIDATION FADE (Mèche >= 0.45% en 30s) ---
         a2_algo = ALGOS_CT["2. Spike Fade (ETH/SOL)"]
