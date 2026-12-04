@@ -767,6 +767,103 @@ def check_actif(b):
     except Exception:
         pass
 
+ALGOS_CT["4. OI+Funding Squeeze"] = {
+    "desc": "Piège levier OI + Funding HL • TP +0.85% / SL -0.40%",
+    "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0,
+    "pos": None, "cooldown": 0.0, "signal_live": "Scan OI/Funding..."
+}
+ALGOS_CT["5. CVD Absorption"] = {
+    "desc": "Flux trades exécutés vs prix • TP +0.60% / SL -0.30%",
+    "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0,
+    "pos": None, "cooldown": 0.0, "signal_live": "Scan CVD réel..."
+}
+
+HIST_OI_SOL = deque(maxlen=120)
+LAST_TID_SOL = 0
+
+def check_algos_nextgen():
+    global LAST_TID_SOL
+    try:
+        now = time.time()
+        now_s = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        bid_sol, ask_sol, _, _ = lire_l2_hyperliquid("SOL")
+        mid_sol = (bid_sol + ask_sol) / 2.0
+
+        # --- ALGO 4 : OPEN INTEREST + FUNDING SQUEEZE (Hyperliquid metaAndAssetCtxs) ---
+        a4 = ALGOS_CT["4. OI+Funding Squeeze"]
+        r_meta = requests.post(f"https://{HL_HOST}/info", json={"type": "metaAndAssetCtxs"}, timeout=3).json()
+        universe = r_meta[0]["universe"]
+        ctxs = r_meta[1]
+        idx_sol = next(i for i, u in enumerate(universe) if u["name"] == "SOL")
+        oi_sol = float(ctxs[idx_sol]["openInterest"])
+        funding_sol = float(ctxs[idx_sol]["funding"])
+        HIST_OI_SOL.append((now, oi_sol, mid_sol))
+
+        ref_oi = HIST_OI_SOL[0][1]
+        ref_px = HIST_OI_SOL[0][2]
+        var_oi = (oi_sol - ref_oi) / max(ref_oi, 1.0)
+        var_px = (mid_sol - ref_px) / ref_px
+        a4["signal_live"] = f"OI {var_oi*100:+.2f}% | Fund {funding_sol*100:+.4f}%"
+
+        if a4["pos"]:
+            p = a4["pos"]
+            pnl_pct = ((bid_sol - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - ask_sol) / p["entree"])
+            if pnl_pct >= 0.0085 or pnl_pct <= -0.0040 or (now - p["t"]) >= 1800:
+                pnl_net = MISE_FIXE_TRADE * (pnl_pct - 2 * FRAIS_HL_TAKER)
+                a4["gain"] += pnl_net
+                maj_dd(a4)
+                a4["wins" if pnl_net > 0 else "losses"] += 1
+                a4["pos"] = None
+                a4["cooldown"] = now + 60
+                ajouter_log(f"[{now_s}] [4. OI Squeeze] {'✅ TP' if pnl_net>0 else '🛑 SL'} ({pnl_net:+.2f}€) | Cumul: {a4['gain']:+.2f}€")
+                sauvegarder_stats_github(log_ok=True)
+        elif now >= a4["cooldown"] and len(HIST_OI_SOL) >= 30:
+            # Short Squeeze : OI grimpe (> +0.35%), prix baisse (< -0.25%) et Funding négatif
+            if var_oi >= 0.0035 and var_px <= -0.0025 and funding_sol < -0.00005:
+                a4["pos"] = {"sens": "LONG", "entree": ask_sol, "t": now}
+                ajouter_log(f"[{now_s}] [4. OI Squeeze] ⚡ SHORT SQUEEZE LONG @ {ask_sol:.2f}$ (OI {var_oi*100:+.2f}%)")
+            # Long Squeeze : OI grimpe (> +0.35%), prix monte (> +0.25%) et Funding très positif
+            elif var_oi >= 0.0035 and var_px >= 0.0025 and funding_sol > 0.00025:
+                a4["pos"] = {"sens": "SHORT", "entree": bid_sol, "t": now}
+                ajouter_log(f"[{now_s}] [4. OI Squeeze] ⚡ LONG SQUEEZE SHORT @ {bid_sol:.2f}$ (OI {var_oi*100:+.2f}%)")
+
+        # --- ALGO 5 : CVD ABSORPTION (Ordres réellement exécutés sur Hyperliquid) ---
+        a5 = ALGOS_CT["5. CVD Absorption"]
+        r_tr = requests.post(f"https://{HL_HOST}/info", json={"type": "recentTrades", "coin": "SOL"}, timeout=3).json()
+        delta_usd = 0.0
+        for t in r_tr:
+            tid = int(t.get("tid", 0))
+            if tid > LAST_TID_SOL:
+                vol = float(t["px"]) * float(t["sz"])
+                delta_usd += vol if t["side"] == "B" else -vol
+        if r_tr:
+            LAST_TID_SOL = max(int(t.get("tid", 0)) for t in r_tr)
+        a5["signal_live"] = f"CVD flux: {delta_usd:+,.0f} $"
+
+        if a5["pos"]:
+            p = a5["pos"]
+            pnl_pct = ((bid_sol - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - ask_sol) / p["entree"])
+            if pnl_pct >= 0.0060 or pnl_pct <= -0.0030 or (now - p["t"]) >= 900:
+                pnl_net = MISE_FIXE_TRADE * (pnl_pct - 2 * FRAIS_HL_TAKER)
+                a5["gain"] += pnl_net
+                maj_dd(a5)
+                a5["wins" if pnl_net > 0 else "losses"] += 1
+                a5["pos"] = None
+                a5["cooldown"] = now + 45
+                ajouter_log(f"[{now_s}] [5. CVD Absorb] {'✅ TP' if pnl_net>0 else '🛑 SL'} ({pnl_net:+.2f}€) | Cumul: {a5['gain']:+.2f}€")
+                sauvegarder_stats_github(log_ok=True)
+        elif now >= a5["cooldown"] and abs(delta_usd) >= 250000:
+            # Absorption : gros flux vendeur (>250k$) mais prix ne chute pas (< -0.05%) -> Achat
+            if delta_usd <= -250000 and var_px >= -0.0005:
+                a5["pos"] = {"sens": "LONG", "entree": ask_sol, "t": now}
+                ajouter_log(f"[{now_s}] [5. CVD Absorb] ⚡ ABSORPTION ACHAT @ {ask_sol:.2f}$ (CVD {delta_usd:+,.0f}$)")
+            elif delta_usd >= 250000 and var_px <= 0.0005:
+                a5["pos"] = {"sens": "SHORT", "entree": bid_sol, "t": now}
+                ajouter_log(f"[{now_s}] [5. CVD Absorb] ⚡ ABSORPTION VENTE @ {bid_sol:.2f}$ (CVD {delta_usd:+,.0f}$)")
+    except Exception:
+        pass
+
+
 ajouter_log(f"=== DÉMARRAGE LABO 6 STRATÉGIES ({RPC_MODE}) ===")
 end_time = time.time() + (DUREE_MINUTES * 60)
 last_live = 0.0
