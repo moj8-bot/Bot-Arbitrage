@@ -383,7 +383,7 @@ if archive and archive.get("version_calibrage") == "vm_10k_v6_3actifs" and "bots
     for k, v in archive["bots_multi"].items():
         if k in BOTS:
             BOTS[k].update(v)
-    if "algos_ct" in archive:
+        if "algos_ct" in archive:
         for k, v in archive["algos_ct"].items():
             if k in ALGOS_CT:
                 ALGOS_CT[k].update(v)
