@@ -442,8 +442,8 @@ def verifier_rebalance(b, p_act):
     return False
 
 
-HIST_ETH = deque(maxlen=900)
-HIST_SOL = deque(maxlen=900)
+HIST_ETH = deque(maxlen=1800)
+HIST_SOL = deque(maxlen=1800)
 
 def maj_dd(algo):
     if algo["gain"] < algo["max_dd"]:
@@ -460,8 +460,8 @@ def check_algos_court_terme():
         HIST_SOL.append((now, mid_sol))
         HIST_ETH.append((now, mid_eth))
 
-        # --- ALGO 1 : ORDER BOOK IMBALANCE (SOL L2 Hyperliquid - 100% TAKER RÉEL) ---
-        a1 = ALGOS_CT["1. OBI Carnet (SOL)"]
+        # --- ALGO 1 : FADE SPOOFING (Contre-pied des murs >= 7.5x) ---
+        a1 = ALGOS_CT["1. Fade Spoofing (SOL)"]
         ratio_obi = vbid_sol / max(vask_sol, 1.0)
         inv_obi = vask_sol / max(vbid_sol, 1.0)
         a1["signal_live"] = f"Ratio B/A: {ratio_obi:.2f}x"
@@ -469,7 +469,7 @@ def check_algos_court_terme():
         if a1["pos"]:
             p = a1["pos"]
             pnl_pct = ((bid_sol - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - ask_sol) / p["entree"])
-            if pnl_pct >= 0.0020 or pnl_pct <= -0.0012 or (now - p["t"]) >= 180:
+            if pnl_pct >= 0.0035 or pnl_pct <= -0.0018 or (now - p["t"]) >= 600:
                 pnl_net = MISE_FIXE_TRADE * (pnl_pct - 2 * FRAIS_HL_TAKER)
                 a1["gain"] += pnl_net
                 maj_dd(a1)
@@ -478,38 +478,37 @@ def check_algos_court_terme():
                 else:
                     a1["losses"] += 1
                 a1["pos"] = None
-                a1["cooldown"] = now + 15
-                ajouter_log(f"[{now_s}] [1. OBI SOL] {'✅ TP' if pnl_net>0 else '🛑 SL'} ({pnl_net:+.2f}€) | Cumul: {a1['gain']:+.2f}€")
+                a1["cooldown"] = now + 30
+                ajouter_log(f"[{now_s}] [1. Fade SOL] {'✅ TP' if pnl_net>0 else '🛑 SL'} ({pnl_net:+.2f}€) | Cumul: {a1['gain']:+.2f}€")
                 sauvegarder_stats_github(log_ok=True)
-        elif now >= a1["cooldown"] and (ratio_obi >= 3.5 or inv_obi >= 3.5):
-            sens = "LONG" if ratio_obi >= 3.5 else "SHORT"
-            px_init = ask_sol if sens == "LONG" else bid_sol
+        elif now >= a1["cooldown"] and (ratio_obi >= 7.5 or inv_obi >= 7.5):
+            # Contre-pied : mur d'achat géant -> SHORT | mur de vente géant -> LONG
+            sens = "SHORT" if ratio_obi >= 7.5 else "LONG"
+            px_init = bid_sol if sens == "SHORT" else ask_sol
             time.sleep(0.25)
-            b2, a2, vb2, va2 = lire_l2_hyperliquid("SOL")
-            px_exec = a2 if sens == "LONG" else b2
-            glissement = abs(px_exec - px_init) / px_init
-            if glissement <= 0.0003 and ((sens == "LONG" and (vb2 / max(va2, 1.0)) >= 2.8) or (sens == "SHORT" and (va2 / max(vb2, 1.0)) >= 2.8)):
+            b2, a2, _, _ = lire_l2_hyperliquid("SOL")
+            px_exec = b2 if sens == "SHORT" else a2
+            if abs(px_exec - px_init) / px_init <= 0.0004:
                 a1["pos"] = {"sens": sens, "entree": px_exec, "t": time.time()}
-                ajouter_log(f"[{now_s}] [1. OBI SOL] ⚡ ENTRÉE {sens} @ {px_exec:.2f}$ (Ratio {max(ratio_obi, inv_obi):.1f}x)")
+                ajouter_log(f"[{now_s}] [1. Fade SOL] ⚡ CONTRE-PIED {sens} @ {px_exec:.2f}$ (Mur {max(ratio_obi, inv_obi):.1f}x)")
             else:
                 a1["annules"] += 1
-                a1["cooldown"] = now + 10
+                a1["cooldown"] = now + 15
 
-
-        # --- ALGO 2 : SPIKE / LIQUIDATION FADE (Mèche >= 0.45% en 30s) ---
-        a2_algo = ALGOS_CT["2. Spike Fade (ETH/SOL)"]
-        ref_sol_30 = next((px for ts, px in HIST_SOL if now - ts <= 32), mid_sol)
-        ref_eth_30 = next((px for ts, px in HIST_ETH if now - ts <= 32), mid_eth)
-        var_sol_30 = (mid_sol - ref_sol_30) / ref_sol_30
-        var_eth_30 = (mid_eth - ref_eth_30) / ref_eth_30
-        a2_algo["signal_live"] = f"30s: ETH {var_eth_30*100:+.2f}% | SOL {var_sol_30*100:+.2f}%"
+        # --- ALGO 2 : SPIKE REVERSAL (Choc >= 1.10% en 60s + début de rebond) ---
+        a2_algo = ALGOS_CT["2. Spike Reversal (ETH/SOL)"]
+        px_60_sol = [px for ts, px in HIST_SOL if now - ts <= 62]
+        px_60_eth = [px for ts, px in HIST_ETH if now - ts <= 62]
+        var_sol = (mid_sol - px_60_sol[0]) / px_60_sol[0] if px_60_sol else 0.0
+        var_eth = (mid_eth - px_60_eth[0]) / px_60_eth[0] if px_60_eth else 0.0
+        a2_algo["signal_live"] = f"60s: ETH {var_eth*100:+.2f}% | SOL {var_sol*100:+.2f}%"
 
         if a2_algo["pos"]:
             p = a2_algo["pos"]
             b_cur, a_cur = (bid_sol, ask_sol) if p["coin"] == "SOL" else (bid_eth, ask_eth)
             pnl_pct = ((b_cur - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - a_cur) / p["entree"])
-            if pnl_pct >= 0.0022 or pnl_pct <= -0.0018 or (now - p["t"]) >= 300:
-                pnl_net = MISE_FIXE_TRADE * (pnl_pct - FRAIS_HL_MAKER - FRAIS_HL_TAKER)
+            if pnl_pct >= 0.0040 or pnl_pct <= -0.0022 or (now - p["t"]) >= 600:
+                pnl_net = MISE_FIXE_TRADE * (pnl_pct - 2 * FRAIS_HL_TAKER)
                 a2_algo["gain"] += pnl_net
                 maj_dd(a2_algo)
                 if pnl_net > 0:
@@ -517,24 +516,28 @@ def check_algos_court_terme():
                 else:
                     a2_algo["losses"] += 1
                 a2_algo["pos"] = None
-                a2_algo["cooldown"] = now + 20
+                a2_algo["cooldown"] = now + 45
                 ajouter_log(f"[{now_s}] [2. Spike {p['coin']}] {'✅ TP' if pnl_net>0 else '🛑 SL'} ({pnl_net:+.2f}€) | Cumul: {a2_algo['gain']:+.2f}€")
                 sauvegarder_stats_github(log_ok=True)
-        elif now >= a2_algo["cooldown"] and (abs(var_sol_30) >= 0.0045 or abs(var_eth_30) >= 0.0045):
-            coin = "SOL" if abs(var_sol_30) >= abs(var_eth_30) else "ETH"
-            v_chg = var_sol_30 if coin == "SOL" else var_eth_30
-            sens = "LONG" if v_chg < 0 else "SHORT"
-            time.sleep(0.25)
-            b_e, a_e, _, _ = lire_l2_hyperliquid(coin)
-            a2_algo["pos"] = {"coin": coin, "sens": sens, "entree": a_e if sens == "LONG" else b_e, "t": time.time()}
-            ajouter_log(f"[{now_s}] [2. Spike {coin}] ⚡ REBOND {sens} après mèche {v_chg*100:+.2f}%")
+        elif now >= a2_algo["cooldown"]:
+            # Confirmation : chute >= 1.10% ET rebond d'au moins +0.12% depuis le creux
+            min_sol = min(px_60_sol) if px_60_sol else mid_sol
+            max_sol = max(px_60_sol) if px_60_sol else mid_sol
+            rebond_sol = (mid_sol - min_sol) / min_sol
+            recul_sol = (max_sol - mid_sol) / max_sol
+            if var_sol <= -0.0110 and rebond_sol >= 0.0012:
+                a2_algo["pos"] = {"coin": "SOL", "sens": "LONG", "entree": ask_sol, "t": now}
+                ajouter_log(f"[{now_s}] [2. Spike SOL] ⚡ REBOND LONG confirmé @ {ask_sol:.2f}$")
+            elif var_sol >= 0.0110 and recul_sol >= 0.0012:
+                a2_algo["pos"] = {"coin": "SOL", "sens": "SHORT", "entree": bid_sol, "t": now}
+                ajouter_log(f"[{now_s}] [2. Spike SOL] ⚡ REFLUX SHORT confirmé @ {bid_sol:.2f}$")
 
-        # --- ALGO 3 : PAIRS TRADING SOL / ETH (Écart >= 0.65% sur 15 min) ---
+        # --- ALGO 3 : PAIRS TRADING SOL / ETH (Écart >= 1.10% sur 30 min) ---
         a3 = ALGOS_CT["3. Pairs Trading (SOL/ETH)"]
-        ref_sol_15 = HIST_SOL[0][1]
-        ref_eth_15 = HIST_ETH[0][1]
-        diff_pair = ((mid_sol - ref_sol_15) / ref_sol_15) - ((mid_eth - ref_eth_15) / ref_eth_15)
-        a3["signal_live"] = f"Écart 15m: {diff_pair*100:+.2f}%"
+        ref_sol_30 = HIST_SOL[0][1]
+        ref_eth_30 = HIST_ETH[0][1]
+        diff_pair = ((mid_sol - ref_sol_30) / ref_sol_30) - ((mid_eth - ref_eth_30) / ref_eth_30)
+        a3["signal_live"] = f"Écart 30m: {diff_pair*100:+.2f}%"
 
         if a3["pos"]:
             p = a3["pos"]
@@ -542,7 +545,7 @@ def check_algos_court_terme():
                 pnl_pct = ((bid_sol - p["e_sol"]) / p["e_sol"]) + ((p["e_eth"] - ask_eth) / p["e_eth"])
             else:
                 pnl_pct = ((p["e_sol"] - ask_sol) / p["e_sol"]) + ((bid_eth - p["e_eth"]) / p["e_eth"])
-            if pnl_pct >= 0.0030 or pnl_pct <= -0.0025 or (now - p["t"]) >= 3600:
+            if pnl_pct >= 0.0045 or pnl_pct <= -0.0025 or (now - p["t"]) >= 3600:
                 pnl_net = (MISE_FIXE_TRADE / 2.0) * (pnl_pct - 4 * FRAIS_HL_TAKER)
                 a3["gain"] += pnl_net
                 maj_dd(a3)
@@ -551,10 +554,10 @@ def check_algos_court_terme():
                 else:
                     a3["losses"] += 1
                 a3["pos"] = None
-                a3["cooldown"] = now + 30
+                a3["cooldown"] = now + 60
                 ajouter_log(f"[{now_s}] [3. Pairs SOL/ETH] {'✅ TP' if pnl_net>0 else '🛑 SL'} ({pnl_net:+.2f}€) | Cumul: {a3['gain']:+.2f}€")
                 sauvegarder_stats_github(log_ok=True)
-        elif now >= a3["cooldown"] and len(HIST_SOL) >= 120 and abs(diff_pair) >= 0.0065:
+        elif now >= a3["cooldown"] and len(HIST_SOL) >= 240 and abs(diff_pair) >= 0.0110:
             sens = "LONG_SOL" if diff_pair < 0 else "SHORT_SOL"
             time.sleep(0.25)
             bs2, as2, _, _ = lire_l2_hyperliquid("SOL")
@@ -568,6 +571,8 @@ def check_algos_court_terme():
             ajouter_log(f"[{now_s}] [3. Pairs SOL/ETH] ⚡ ENTRÉE {sens} (Écart {diff_pair*100:+.2f}%)")
     except Exception:
         pass
+
+                
 
 
 def check_dex_dex(b):
