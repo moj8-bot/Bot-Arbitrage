@@ -883,7 +883,9 @@ while time.time() < end_time:
         time.sleep(0.10)
 
     check_algos_court_terme()
+    check_algos_nextgen()
     time.sleep(0.20)
+
 
     if time.time() - last_live >= 900:
         now_l = datetime.now().strftime("%H:%M:%S")
