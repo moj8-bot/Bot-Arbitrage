@@ -101,22 +101,23 @@ ETAT_WEB = {
 
 BOTS = {}
 ALGOS_CT = {
-    "1. OBI Carnet (SOL)": {
-        "desc": "Hyperliquid L2 (≥3.5x) • TP +0.18% / SL -0.12%",
+    "1. Fade Spoofing (SOL)": {
+        "desc": "Contre-pied L2 ≥7.5x • TP +0.35% / SL -0.18%",
         "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0,
-        "pos": None, "cooldown": 0.0, "signal_live": "Scan L2..."
+        "pos": None, "cooldown": 0.0, "signal_live": "Scan murs ≥7.5x..."
     },
-    "2. Spike Fade (ETH/SOL)": {
-        "desc": "Rebond mèche ≥0.45%/30s • TP +0.22% / SL -0.18%",
+    "2. Spike Reversal (ETH/SOL)": {
+        "desc": "Choc ≥1.10%/60s + rebond • TP +0.40% / SL -0.22%",
         "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0,
-        "pos": None, "cooldown": 0.0, "signal_live": "Scan volatilité..."
+        "pos": None, "cooldown": 0.0, "signal_live": "Scan chocs ≥1.1%..."
     },
     "3. Pairs Trading (SOL/ETH)": {
-        "desc": "Écart ≥0.65%/15m • TP +0.30% / SL -0.25%",
+        "desc": "Écart ≥1.10%/30m • TP +0.45% / SL -0.25%",
         "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0,
-        "pos": None, "cooldown": 0.0, "signal_live": "Scan spread..."
+        "pos": None, "cooldown": 0.0, "signal_live": "Scan spread 30m..."
     }
 }
+
 
 
 class DashboardHandler(http.server.BaseHTTPRequestHandler):
