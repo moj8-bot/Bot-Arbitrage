@@ -863,6 +863,104 @@ def check_algos_nextgen():
     except Exception:
         pass
 
+ALGOS_CT["6. Ichimoku 3 UT (SOL)"] = {
+    "desc": "Alignement 1h/15m/5m + Chikou libre • TP +1.8% / SL Kijun",
+    "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0,
+    "pos": None, "cooldown": 0.0, "signal_live": "Init bougies 1h/15m/5m..."
+}
+
+LAST_ICHI_SCAN = 0.0
+
+def calc_ichimoku(candles):
+    highs = [float(c["h"]) for c in candles]
+    lows = [float(c["l"]) for c in candles]
+    closes = [float(c["c"]) for c in candles]
+    tenkan = (max(highs[-9:]) + min(lows[-9:])) / 2.0
+    kijun = (max(highs[-26:]) + min(lows[-26:])) / 2.0
+    # Nuage actuel (projeté il y a 26 périodes)
+    t_past = (max(highs[-35:-26]) + min(lows[-35:-26])) / 2.0
+    k_past = (max(highs[-52:-26]) + min(lows[-52:-26])) / 2.0
+    ssa = (t_past + k_past) / 2.0
+    ssb = (max(highs[-78:-26]) + min(lows[-78:-26])) / 2.0
+    kumo_top = max(ssa, ssb)
+    kumo_bot = min(ssa, ssb)
+    # Chikou Span (cours actuel comparé au prix et au nuage d'il y a 26 périodes)
+    chikou = closes[-1]
+    px_26 = closes[-26]
+    high_26 = highs[-26]
+    low_26 = lows[-26]
+    chikou_bull = chikou > high_26 and chikou > kumo_top
+    chikou_bear = chikou < low_26 and chikou < kumo_bot
+    bull = closes[-1] > kumo_top and tenkan > kijun and chikou_bull
+    bear = closes[-1] < kumo_bot and tenkan < kijun and chikou_bear
+    return closes[-1], tenkan, kijun, kumo_top, kumo_bot, bull, bear
+
+def fetch_candles_hl(coin, interval, nb=90):
+    ms_map = {"5m": 300000, "15m": 900000, "1h": 3600000}
+    end_ms = int(time.time() * 1000)
+    start_ms = end_ms - (nb * ms_map[interval])
+    r = requests.post(f"https://{HL_HOST}/info", json={
+        "type": "candleSnapshot",
+        "req": {"coin": coin, "interval": interval, "startTime": start_ms, "endTime": end_ms}
+    }, timeout=4).json()
+    return r
+
+def check_ichimoku_3ut():
+    global LAST_ICHI_SCAN
+    try:
+        now = time.time()
+        now_s = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        a6 = ALGOS_CT["6. Ichimoku 3 UT (SOL)"]
+        bid_sol, ask_sol, _, _ = lire_l2_hyperliquid("SOL")
+
+        # Gestion de position ouverte en temps réel
+        if a6["pos"]:
+            p = a6["pos"]
+            pnl_pct = ((bid_sol - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - ask_sol) / p["entree"])
+            # Sortie sur TP (+1.80%), SL (-0.75% ou cassure Kijun), ou max 4h
+            if pnl_pct >= 0.0180 or pnl_pct <= -0.0075 or (now - p["t"]) >= 14400:
+                pnl_net = MISE_FIXE_TRADE * (pnl_pct - 2 * FRAIS_HL_TAKER)
+                a6["gain"] += pnl_net
+                maj_dd(a6)
+                a6["wins" if pnl_net > 0 else "losses"] += 1
+                a6["pos"] = None
+                a6["cooldown"] = now + 300
+                ajouter_log(f"[{now_s}] [6. Ichimoku 3UT] {'✅ TP' if pnl_net>0 else '🛑 SL'} ({pnl_net:+.2f}€) | Cumul: {a6['gain']:+.2f}€")
+                sauvegarder_stats_github(log_ok=True)
+                return
+
+        # Scan des 3 unités de temps (1h -> 15m -> 5m) toutes les 30 secondes
+        if now - LAST_ICHI_SCAN < 30:
+            return
+        LAST_ICHI_SCAN = now
+
+        c_1h = fetch_candles_hl("SOL", "1h", 90)
+        c_15m = fetch_candles_hl("SOL", "15m", 90)
+        c_5m = fetch_candles_hl("SOL", "5m", 90)
+        if len(c_1h) < 80 or len(c_15m) < 80 or len(c_5m) < 80:
+            return
+
+        _, _, _, _, _, bull_1h, bear_1h = calc_ichimoku(c_1h)
+        _, _, _, _, _, bull_15m, bear_15m = calc_ichimoku(c_15m)
+        px_5m, tk_5m, kj_5m, _, _, bull_5m, bear_5m = calc_ichimoku(c_5m)
+
+        e1 = "🟢" if bull_1h else ("🔴" if bear_1h else "⚪")
+        e15 = "🟢" if bull_15m else ("🔴" if bear_15m else "⚪")
+        e5 = "🟢" if bull_5m else ("🔴" if bear_5m else "⚪")
+        a6["signal_live"] = f"1h:{e1} 15m:{e15} 5m:{e5}"
+
+        if not a6["pos"] and now >= a6["cooldown"]:
+            # Alignement parfait 3 UT + prix proche de la Kijun 5m (pas en retard)
+            if bull_1h and bull_15m and bull_5m and (px_5m - kj_5m) / kj_5m <= 0.005:
+                a6["pos"] = {"sens": "LONG", "entree": ask_sol, "t": now}
+                ajouter_log(f"[{now_s}] [6. Ichimoku 3UT] ⚡ ALIGNEMENT HAUSSIER 1h/15m/5m @ {ask_sol:.2f}$")
+            elif bear_1h and bear_15m and bear_5m and (kj_5m - px_5m) / kj_5m <= 0.005:
+                a6["pos"] = {"sens": "SHORT", "entree": bid_sol, "t": now}
+                ajouter_log(f"[{now_s}] [6. Ichimoku 3UT] ⚡ ALIGNEMENT BAISSIER 1h/15m/5m @ {bid_sol:.2f}$")
+    except Exception:
+        pass
+
+
 
 ajouter_log(f"=== DÉMARRAGE LABO 6 STRATÉGIES ({RPC_MODE}) ===")
 end_time = time.time() + (DUREE_MINUTES * 60)
@@ -884,7 +982,9 @@ while time.time() < end_time:
 
     check_algos_court_terme()
     check_algos_nextgen()
+    check_ichimoku_3ut()
     time.sleep(0.20)
+    
 
 
     if time.time() - last_live >= 900:
