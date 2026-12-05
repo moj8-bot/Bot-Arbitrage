@@ -228,7 +228,7 @@ WSOL_SOL = "So11111111111111111111111111111111111111112"
 
 CONFIGS = [
     {"nom": "ETH-USDC", "mode": "CEX_DEX", "inst": "ETH-USDC", "reseau": "Base", "token": WETH_BASE, "dec": 18, "fee": 100, "gas": 0.03, "fail_gas": 0.0, "latence": 0.25, "reb_cost": 0.05, "reb_sec": 180, "s_base": 0.00150, "s_skew": 0.00145},
-    {"nom": "SOL-USDC", "mode": "CEX_DEX", "inst": "SOL-USDC", "reseau": "Solana", "mint": WSOL_SOL, "dec": 9, "gas": 0.025, "fail_gas": 0.025, "latence": 0.65, "reb_cost": 0.05, "reb_sec": 30, "s_base": 0.00160, "s_skew": 0.00155},
+    {"nom": "SOL-USDC", "mode": "CEX_DEX", "inst": "SOL-USDC", "reseau": "Solana", "mint": WSOL_SOL, "dec": 9, "gas": 0.025, "fail_gas": 0.025, "latence": 0.35, "reb_cost": 0.05, "reb_sec": 30, "s_base": 0.00160, "s_skew": 0.00155},
     {"nom": "wstETH-WETH", "mode": "DEX_DEX", "inst": "ETH-USDC", "reseau": "Base Uni↔Aero", "uni_fee": 100, "aero_ts": 50, "gas": 0.035, "fail_gas": 0.02, "latence": 0.25, "reb_cost": 0.03, "reb_sec": 15, "s_base": 0.00055, "s_skew": 0.00050}
 ]
 
