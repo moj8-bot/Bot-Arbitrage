@@ -59,7 +59,7 @@ def sauvegarder_stats_github(log_ok=False):
             "logs": DERNIERS_LOGS[:45]
         }
         b64 = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("utf-8")
-        body = {"message": "Sauvegarde auto v7 clean 0 EUR", "content": b64}
+        body = {"message": "Sauvegarde auto v7.1", "content": b64}
         if GH_SHA:
             body["sha"] = GH_SHA
         r_put = requests.put(url, headers=gh_headers(), json=body, timeout=5)
@@ -148,10 +148,10 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
         total_global = total_arb + total_ct
         lignes_html = "".join(f"<div style='padding:6px 0;border-bottom:1px solid #222;font-family:monospace;font-size:13px'>{l}</div>" for l in DERNIERS_LOGS)
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
-        <meta http-equiv='refresh' content='10'><title>Bot V7 Optimisé — 3 Stratégies</title></head>
+        <meta http-equiv='refresh' content='10'><title>Bot V7.1 Optimisé — 3 Stratégies</title></head>
         <body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:15px;max-width:740px;margin:auto'>
-        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V7 Optimisé (Arbitrage ETH/SOL + Ichimoku 3UT)</h2>
-        <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Mises 1200€ • RPC Smart Eco (-95% CU) • Latence Base 0.25s / Sol 0.35s • RPC Lag: {ETAT_WEB['rpc_lag']}</div>
+        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V7.1 Optimisé (Arbitrage ETH/SOL + Ichimoku 3UT)</h2>
+        <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Mises 1200€ • Alchemy Direct Smart Eco (-95% CU) • Latence Base 0.25s / Sol 0.35s • RPC Lag: {ETAT_WEB['rpc_lag']}</div>
 
         <div style='display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:15px'>
           <div style='background:#161b22;padding:10px;border-radius:8px;border:1px solid #30363d'>
@@ -195,7 +195,6 @@ threading.Thread(target=lambda: http.server.HTTPServer(("0.0.0.0", port_render),
 
 
 ALCHEMY_URL = os.environ.get("ALCHEMY_MAINNET", "").strip()
-HELIUS_URL = os.environ.get("HELIUS_RPC", "").strip()
 WALLET_TEST_ADDR = "0xF9C78D9a367B444422868101A60B7fBA12f2c144"
 WALLET_TEST_PRIV = "7cc45b8f9ccb447b79b2a2eb240436244bfebe3c82f24c960f68577f4e6799d6"
 
@@ -241,18 +240,9 @@ UNI_ABI = [{
     "type": "function"
 }]
 
-BASE_RPCS = []
-if ALCHEMY_URL.startswith("http"):
-    BASE_RPCS.append(ALCHEMY_URL)
-BASE_RPCS.extend([
-    "https://" + "".join(["base", "-", "rpc", ".", "publicnode", ".", "com"]),
-    "https://" + "".join(["base", ".", "llamarpc", ".", "com"]),
-    "https://" + "".join(["mainnet", ".", "base", ".", "org"])
-])
-W3_POOL = [Web3(Web3.HTTPProvider(u, request_kwargs={"timeout": 3})) for u in BASE_RPCS]
-QUOTER_POOL = [w.eth.contract(address=UNI_QUOTER_ADDR, abi=UNI_ABI) for w in W3_POOL]
+w3_base = Web3(Web3.HTTPProvider(ALCHEMY_URL if ALCHEMY_URL.startswith("http") else "https://base.org", request_kwargs={"timeout": 3}))
 w3_sepolia = Web3(Web3.HTTPProvider(SEPOLIA_RPC, request_kwargs={"timeout": 4}))
-RPC_IDX = 0
+uni_quoter = w3_base.eth.contract(address=UNI_QUOTER_ADDR, abi=UNI_ABI)
 
 def lire_carnet_okx(inst_id):
     r = requests.get(f"https://{OKX_HOST}/api/v5/market/ticker?instId={inst_id}", timeout=3).json()
@@ -260,21 +250,13 @@ def lire_carnet_okx(inst_id):
     return float(d["bidPx"]), float(d["askPx"])
 
 def quote_uni_base(token_in, token_out, amt_in_wei, fee=100, check_fresh=False):
-    global RPC_IDX
-    for _ in range(len(QUOTER_POOL)):
-        idx = RPC_IDX % len(QUOTER_POOL)
-        try:
-            if check_fresh:
-                bloc = W3_POOL[idx].eth.get_block("latest")
-                if time.time() - int(bloc["timestamp"]) > 6.0:
-                    ETAT_WEB["rpc_lag"] += 1
-                    RPC_IDX += 1
-                    continue
-            res = QUOTER_POOL[idx].functions.quoteExactInputSingle((token_in, token_out, int(amt_in_wei), fee, 0)).call()
-            return int(next(iter(res)))
-        except Exception:
-            RPC_IDX += 1
-    raise ValueError("RPC Base indisponible")
+    if check_fresh:
+        bloc = w3_base.eth.get_block("latest")
+        if time.time() - int(bloc["timestamp"]) > 6.0:
+            ETAT_WEB["rpc_lag"] += 1
+            raise ValueError("RPC Base lag > 6s")
+    res = uni_quoter.functions.quoteExactInputSingle((token_in, token_out, int(amt_in_wei), fee, 0)).call()
+    return int(res[0])
 
 def quote_achat_dex(cfg, usdc_in, check_fresh=False):
     amt_in = int(usdc_in * 10**6)
@@ -329,9 +311,9 @@ if archive and archive.get("version_calibrage") == "vm_10k_v7_clean" and "bots_m
             if k in ALGOS_CT:
                 ALGOS_CT[k].update(v)
     DERNIERS_LOGS.extend(archive.get("logs", []))
-    ajouter_log("♻️ RESTAURATION V7 CLEAN OK")
+    ajouter_log("♻️ RESTAURATION V7.1 DIRECT ALCHEMY OK")
 else:
-    ajouter_log("🚀 DÉMARRAGE V7 CLEAN (0.00 €) | Arbitrage ETH/SOL + Ichimoku 3UT Structurel")
+    ajouter_log("🚀 DÉMARRAGE V7.1 | ALCHEMY DIRECT + ICHIMOKU 3UT")
 
 sauvegarder_stats_github(log_ok=True)
 
@@ -375,7 +357,6 @@ def analyser_ut_ichimoku(candles):
     chikou_bear = c[-1] < l[-26] and c[-1] < k_bot
     bull = c[-1] > k_top and tk > kj and chikou_bull
     bear = c[-1] < k_bot and tk < kj and chikou_bear
-    # Extraction des vrais plats de SSB et Kijun récents (niveaux structurels)
     plats = []
     for idx in range(len(h) - 30, len(h)):
         kj_i = (max(h[idx-25:idx+1]) + min(l[idx-25:idx+1])) / 2.0
@@ -442,7 +423,7 @@ def check_ichimoku_structurel():
                         if not p["tp1_pris"] and bid >= p["tp1"]:
                             p["tp1_pris"] = True
                             p["pnl_partiel"] = 0.5 * (((p["tp1"] - p["entree"]) / p["entree"]) - 2 * FRAIS_HL_TAKER)
-                            p["sl"] = p["entree"] * 1.0008  # Break-Even garanti !
+                            p["sl"] = p["entree"] * 1.0008
                             ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 50% sur Plat SSB + Break-Even activé !")
                         if kj_t > 0 and bid < kj_t:
                             pnl_rest = (bid - p["entree"]) / p["entree"]
@@ -461,7 +442,7 @@ def check_ichimoku_structurel():
                         if not p["tp1_pris"] and ask <= p["tp1"]:
                             p["tp1_pris"] = True
                             p["pnl_partiel"] = 0.5 * (((p["entree"] - p["tp1"]) / p["entree"]) - 2 * FRAIS_HL_TAKER)
-                            p["sl"] = p["entree"] * 0.9992  # Break-Even garanti !
+                            p["sl"] = p["entree"] * 0.9992
                             ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 50% sur Plat SSB + Break-Even activé !")
                         if kj_t > 0 and ask > kj_t:
                             pnl_rest = (p["entree"] - ask) / p["entree"]
@@ -507,7 +488,6 @@ def check_actif(b):
         if verifier_rebalance(b, p_mid) or time.time() < b["pause_jusqua"]:
             return
 
-        # Smart Eco RPC (-95% CU) : on n'interroge Base/Solana que si OKX a bougé >= 0.03% ou toutes les 4s
         now = time.time()
         var_okx = abs(p_mid - b["last_okx_scan"]) / max(b["last_okx_scan"], 1.0)
         if var_okx < 0.0003 and (now - b.get("last_rpc_t", 0.0)) < 4.0:
@@ -601,10 +581,12 @@ def check_actif(b):
         if action:
             ajouter_log(f"[{now_str}] [{cfg['nom']}] {action} | Mise:{MISE_FIXE_TRADE:.0f}€ | TX:{tx_id} | Cumul: {b['gain_arbitrage_pur']:+.2f} €")
             sauvegarder_stats_github(log_ok=True)
-    except Exception:
-        pass
+    except Exception as e:
+        if time.time() - b.get("last_err_log", 0) > 60:
+            b["last_err_log"] = time.time()
+            ajouter_log(f"⚠️ [{cfg['nom']}] {str(e)[:80]}")
 
-ajouter_log("=== DÉMARRAGE V7 OPTIMISÉ (0.00 €) | ARBITRAGE ETH/SOL + ICHIMOKU 3UT ===")
+ajouter_log("=== DÉMARRAGE V7.1 | ALCHEMY DIRECT + ICHIMOKU 3UT ===")
 end_time = time.time() + (DUREE_MINUTES * 60)
 last_live = 0.0
 
