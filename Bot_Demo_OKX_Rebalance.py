@@ -249,14 +249,24 @@ def lire_carnet_okx(inst_id):
     d = next(iter(r["data"]))
     return float(d["bidPx"]), float(d["askPx"])
 
-def quote_uni_base(token_in, token_out, amt_in_wei, fee=100, check_fresh=False):
+def quote_uni_base(token_in, token_out, amt_in_wei, fee=500, check_fresh=False):
     if check_fresh:
         bloc = w3_base.eth.get_block("latest")
         if time.time() - int(bloc["timestamp"]) > 6.0:
             ETAT_WEB["rpc_lag"] += 1
             raise ValueError("RPC Base lag > 6s")
-    res = uni_quoter.functions.quoteExactInputSingle((token_in, token_out, int(amt_in_wei), fee, 0)).call()
-    return int(res[0])
+    best = 0
+    for f_try in (100, 500):
+        try:
+            res = uni_quoter.functions.quoteExactInputSingle((token_in, token_out, int(amt_in_wei), f_try, 0)).call()
+            if int(res[0]) > best:
+                best = int(res[0])
+        except Exception:
+            pass
+    if best == 0:
+        raise ValueError("Quote Base vide")
+    return best
+
 
 def quote_achat_dex(cfg, usdc_in, check_fresh=False):
     amt_in = int(usdc_in * 10**6)
