@@ -384,9 +384,17 @@ def fetch_candles_hl(coin, interval, nb=90):
         "req": {"coin": coin, "interval": interval, "startTime": start_ms, "endTime": end_ms}
     }, timeout=4).json()
 
+LAST_HL_MIDS = {}
+LAST_HL_T = 0.0
+
 def lire_bid_ask_hl(coin):
-    r = requests.post(f"https://{HL_HOST}/info", json={"type": "l2Book", "coin": coin}, timeout=3).json()
-    return float(r["levels"][0][0]["px"]), float(r["levels"][1][0]["px"])
+    global LAST_HL_MIDS, LAST_HL_T
+    if time.time() - LAST_HL_T >= 1.5 or coin not in LAST_HL_MIDS:
+        LAST_HL_MIDS = requests.post(f"https://{HL_HOST}/info", json={"type": "allMids"}, timeout=3).json()
+        LAST_HL_T = time.time()
+    px = float(LAST_HL_MIDS[coin])
+    return px * 0.9999, px * 1.0001
+    
 
 def check_ichimoku_structurel():
     global LAST_ICHI_SCAN
@@ -615,7 +623,7 @@ while time.time() < end_time:
         time.sleep(0.10)
 
     check_ichimoku_structurel()
-    time.sleep(0.25)
+    time.sleep(0.50)
 
     if time.time() - last_live >= 900:
         now_l = datetime.now().strftime("%H:%M:%S")
