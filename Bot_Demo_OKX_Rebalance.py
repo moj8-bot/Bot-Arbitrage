@@ -351,31 +351,45 @@ def verifier_rebalance(b, p_act):
 
 
 LAST_ICHI_SCAN = 0.0
+LAST_HL_MIDS = {}
+LAST_HL_T = 0.0
 
 def analyser_ut_ichimoku(candles):
-    h = [float(c["h"]) for c in candles]
-    l = [float(c["l"]) for c in candles]
-    c = [float(c["c"]) for c in candles]
+    # 1. On juge UNIQUEMENT sur la dernière bougie officiellement clôturée (candles[:-1])
+    h = [float(c["h"]) for c in candles[:-1]]
+    l = [float(c["l"]) for c in candles[:-1]]
+    c = [float(c["c"]) for c in candles[:-1]]
+    px_cloture = c[-1]
     tk = (max(h[-9:]) + min(l[-9:])) / 2.0
     kj = (max(h[-26:]) + min(l[-26:])) / 2.0
-    t_p = (max(h[-35:-26]) + min(l[-35:-26])) / 2.0
-    k_p = (max(h[-52:-26]) + min(l[-52:-26])) / 2.0
-    ssa = (t_p + k_p) / 2.0
-    ssb = (max(h[-78:-26]) + min(l[-78:-26])) / 2.0
-    k_top, k_bot = max(ssa, ssb), min(ssa, ssb)
-    chikou_bull = c[-1] > h[-26] and c[-1] > k_top
-    chikou_bear = c[-1] < l[-26] and c[-1] < k_bot
-    bull = c[-1] > k_top and tk > kj and chikou_bull
-    bear = c[-1] < k_bot and tk < kj and chikou_bear
+
+    # 2. Nuage actuel (calculé il y a 26 bougies et projeté sous le prix clôturé)
+    ssa_now = ((max(h[-35:-26]) + min(l[-35:-26])) / 2.0 + (max(h[-52:-26]) + min(l[-52:-26])) / 2.0) / 2.0
+    ssb_now = (max(h[-78:-26]) + min(l[-78:-26])) / 2.0
+    k_top, k_bot = max(ssa_now, ssb_now), min(ssa_now, ssb_now)
+
+    # 3. Nuage situé 26 bougies en arrière (là où se trouve réellement la Chikou Span)
+    ssa_26 = ((max(h[-61:-52]) + min(l[-61:-52])) / 2.0 + (max(h[-78:-52]) + min(l[-78:-52])) / 2.0) / 2.0
+    ssb_26 = (max(h[-104:-52]) + min(l[-104:-52])) / 2.0
+    k26_top, k26_bot = max(ssa_26, ssb_26), min(ssa_26, ssb_26)
+
+    # 4. Chikou Span totalement libre face aux prix ET au nuage d'il y a 26 bougies
+    chikou_bull = px_cloture > max(h[-27:-24]) and px_cloture > k26_top
+    chikou_bear = px_cloture < min(l[-27:-24]) and px_cloture < k26_bot
+
+    bull = px_cloture > k_top and tk > kj and chikou_bull
+    bear = px_cloture < k_bot and tk < kj and chikou_bear
+
+    # 5. Extraction des vrais plats horizontaux de Kijun/SSB pour les objectifs TP1
     plats = []
     for idx in range(len(h) - 30, len(h)):
         kj_i = (max(h[idx-25:idx+1]) + min(l[idx-25:idx+1])) / 2.0
         kj_prev = (max(h[idx-28:idx-2]) + min(l[idx-28:idx-2])) / 2.0
         if abs(kj_i - kj_prev) < 1e-8:
             plats.append(kj_i)
-    return c[-1], tk, kj, bull, bear, plats
+    return px_cloture, tk, kj, bull, bear, plats
 
-def fetch_candles_hl(coin, interval, nb=90):
+def fetch_candles_hl(coin, interval, nb=115):
     ms_map = {"15m": 900000, "1h": 3600000, "4h": 14400000}
     end_ms = int(time.time() * 1000)
     start_ms = end_ms - (nb * ms_map[interval])
@@ -384,9 +398,6 @@ def fetch_candles_hl(coin, interval, nb=90):
         "req": {"coin": coin, "interval": interval, "startTime": start_ms, "endTime": end_ms}
     }, timeout=4).json()
 
-LAST_HL_MIDS = {}
-LAST_HL_T = 0.0
-
 def lire_bid_ask_hl(coin):
     global LAST_HL_MIDS, LAST_HL_T
     if time.time() - LAST_HL_T >= 1.5 or coin not in LAST_HL_MIDS:
@@ -394,7 +405,6 @@ def lire_bid_ask_hl(coin):
         LAST_HL_T = time.time()
     px = float(LAST_HL_MIDS[coin])
     return px * 0.9999, px * 1.0001
-    
 
 def check_ichimoku_structurel():
     global LAST_ICHI_SCAN
@@ -410,10 +420,10 @@ def check_ichimoku_structurel():
             bid, ask = lire_bid_ask_hl(coin)
 
             if do_scan:
-                c4 = fetch_candles_hl(coin, "4h", 90)
-                c1 = fetch_candles_hl(coin, "1h", 90)
-                c15 = fetch_candles_hl(coin, "15m", 90)
-                if len(c4) < 80 or len(c1) < 80 or len(c15) < 80:
+                c4 = fetch_candles_hl(coin, "4h", 115)
+                c1 = fetch_candles_hl(coin, "1h", 115)
+                c15 = fetch_candles_hl(coin, "15m", 115)
+                if len(c4) < 108 or len(c1) < 108 or len(c15) < 108:
                     continue
                 _, _, kj4, b4, r4, plats4 = analyser_ut_ichimoku(c4)
                 _, _, kj1, b1, r1, plats1 = analyser_ut_ichimoku(c1)
@@ -496,7 +506,7 @@ def check_ichimoku_structurel():
     except Exception:
         pass
 
-
+        
 def check_actif(b):
     cfg = b["cfg"]
     try:
