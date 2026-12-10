@@ -46,6 +46,7 @@ def sauvegarder_stats_github(log_ok=False):
                     "trades_ok": v["trades_ok"], "annules_quoter": v["annules_quoter"],
                     "nb_rebalances": v["nb_rebalances"], "gain_arbitrage_pur": v["gain_arbitrage_pur"],
                     "gain_depuis_rebalance": v["gain_depuis_rebalance"],
+                    "vm_gain": v.get("vm_gain", 0.0), "vm_wins": v.get("vm_wins", 0), "vm_annules": v.get("vm_annules", 0),
                     "max_a": v["max_a"], "max_v": v["max_v"],
                     "sum_pos": v["sum_pos"], "cnt_pos": v["cnt_pos"]
                 } for k, v in BOTS.items()
@@ -59,7 +60,7 @@ def sauvegarder_stats_github(log_ok=False):
             "logs": DERNIERS_LOGS[:45]
         }
         b64 = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("utf-8")
-        body = {"message": "Sauvegarde auto v7.1", "content": b64}
+        body = {"message": "Sauvegarde auto v7.2 VM Comparateur", "content": b64}
         if GH_SHA:
             body["sha"] = GH_SHA
         r_put = requests.put(url, headers=gh_headers(), json=body, timeout=5)
@@ -125,9 +126,10 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
             moy_b = (b["sum_pos"] / b["cnt_pos"]) if b["cnt_pos"] > 0 else 0.0
             c_gain = "#3fb950" if b["gain_arbitrage_pur"] >= 0 else "#f85149"
             pic_val = max(b["max_a"], b["max_v"])
+            lat_vm = 0.15 if b["reseau"] == "Base" else 0.18
             lignes_comp += f"""<tr style='border-bottom:1px solid #30363d'>
-              <td style='padding:8px 4px;font-weight:bold'>{nom}<br><span style='color:#8b949e;font-size:11px;font-weight:normal'>{b['reseau']} • lat {b['cfg']['latence']}s</span></td>
-              <td style='padding:8px 4px;color:{c_gain};font-weight:bold'>{b['gain_arbitrage_pur']:+.2f} €</td>
+              <td style='padding:8px 4px;font-weight:bold'>{nom}<br><span style='color:#8b949e;font-size:11px;font-weight:normal'>{b['reseau']} • Render {b['cfg']['latence']}s vs VM {lat_vm}s</span></td>
+              <td style='padding:8px 4px;color:{c_gain};font-weight:bold'>{b['gain_arbitrage_pur']:+.2f} €<br><span style='color:#d2a8ff;font-size:11px'>VM opti: {b.get('vm_gain',0.0):+.2f}€ ({b.get('vm_wins',0)}W/{b.get('vm_annules',0)}A)</span></td>
               <td style='padding:8px 4px;font-size:12px'>{b['trades_ok']}W • {b['nb_rebalances']}R • {b['annules_quoter']}A</td>
               <td style='padding:8px 4px;color:#58a6ff;font-size:12px'>{pic_val:+.3f}%<br><span style='color:#d2a8ff'>moy +{moy_b:.3f}%</span></td>
             </tr>"""
@@ -144,23 +146,24 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
             </tr>"""
 
         total_arb = sum(b["gain_arbitrage_pur"] for b in BOTS.values())
+        total_vm = sum(b.get("vm_gain", 0.0) for b in BOTS.values())
         total_ct = sum(a["gain"] for a in ALGOS_CT.values())
         total_global = total_arb + total_ct
         lignes_html = "".join(f"<div style='padding:6px 0;border-bottom:1px solid #222;font-family:monospace;font-size:13px'>{l}</div>" for l in DERNIERS_LOGS)
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
-        <meta http-equiv='refresh' content='10'><title>Bot V7.1 Optimisé — 3 Stratégies</title></head>
+        <meta http-equiv='refresh' content='10'><title>Bot V7.2 — Comparateur VM Opti & Ichimoku</title></head>
         <body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:15px;max-width:740px;margin:auto'>
-        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V7.1 Optimisé (Arbitrage ETH/SOL + Ichimoku 3UT)</h2>
-        <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Mises 1200€ • Alchemy Direct Smart Eco (-95% CU) • Latence Base 0.25s / Sol 0.35s • RPC Lag: {ETAT_WEB['rpc_lag']}</div>
+        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V7.2 (Render US vs VM Europe Opti + Ichimoku 3UT)</h2>
+        <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Mises 1200€ • Alchemy Eco Pool 500 • Simulation VM 0.15s/0.18s incluse • RPC Lag: {ETAT_WEB['rpc_lag']}</div>
 
         <div style='display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:15px'>
           <div style='background:#161b22;padding:10px;border-radius:8px;border:1px solid #30363d'>
-            <div style='color:#8b949e;font-size:11px'>GAIN GLOBAL NET</div>
+            <div style='color:#8b949e;font-size:11px'>GAIN GLOBAL (RENDER)</div>
             <div style='color:#3fb950;font-size:20px;font-weight:bold'>{total_global:+.2f} €</div>
           </div>
           <div style='background:#161b22;padding:10px;border-radius:8px;border:1px solid #30363d'>
-            <div style='color:#8b949e;font-size:11px'>ARBITRAGE (ETH + SOL)</div>
-            <div style='color:#58a6ff;font-size:18px;font-weight:bold'>{total_arb:+.2f} €</div>
+            <div style='color:#8b949e;font-size:11px'>ARB RENDER vs VM OPTI</div>
+            <div style='color:#58a6ff;font-size:16px;font-weight:bold'>{total_arb:+.2f}€ / <span style='color:#d2a8ff'>{total_vm:+.2f}€</span></div>
           </div>
           <div style='background:#161b22;padding:10px;border-radius:8px;border:1px solid #30363d'>
             <div style='color:#8b949e;font-size:11px'>ICHIMOKU 3UT (PÉLOILLE)</div>
@@ -168,7 +171,7 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
           </div>
         </div>
 
-        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📈 Ichimoku 3 UT Structurel (4H / 1H / 15m • Plats SSB + Kijun Trail)</h3>
+        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📈 Ichimoku 3 UT Structurel (4H / 1H / 15m • Bougies clôturées + Chikou 26)</h3>
         <table style='width:100%;border-collapse:collapse;background:#161b22;border-radius:8px;margin-bottom:15px;text-align:left'>
           <thead><tr style='color:#8b949e;font-size:11px;border-bottom:1px solid #30363d'>
             <th style='padding:8px 4px'>ACTIF</th><th style='padding:8px 4px'>GAIN / DD</th><th style='padding:8px 4px'>RÉSULTATS</th><th style='padding:8px 4px'>ALIGNEMENT LIVE</th>
@@ -176,10 +179,10 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
           <tbody>{lignes_ct}</tbody>
         </table>
 
-        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>⚡ Arbitrage Ultra-Rapide (OKX Europe ↔ Base & Solana)</h3>
+        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>⚡ Arbitrage (Render US vs Simulation VM Europe Max Vitesse)</h3>
         <table style='width:100%;border-collapse:collapse;background:#161b22;border-radius:8px;margin-bottom:15px;text-align:left'>
           <thead><tr style='color:#8b949e;font-size:11px;border-bottom:1px solid #30363d'>
-            <th style='padding:8px 4px'>ACTIF</th><th style='padding:8px 4px'>GAIN NET</th><th style='padding:8px 4px'>ACTIVITÉ</th><th style='padding:8px 4px'>PIC / MOY</th>
+            <th style='padding:8px 4px'>ACTIF</th><th style='padding:8px 4px'>RENDER / VM OPTI</th><th style='padding:8px 4px'>ACTIVITÉ</th><th style='padding:8px 4px'>PIC / MOY</th>
           </tr></thead>
           <tbody>{lignes_comp}</tbody>
         </table>
@@ -217,7 +220,7 @@ USDC_SOL = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 WSOL_SOL = "So11111111111111111111111111111111111111112"
 
 CONFIGS = [
-    {"nom": "ETH-USDC", "inst": "ETH-USDC", "reseau": "Base", "token": WETH_BASE, "dec": 18, "fee": 100, "gas": 0.03, "fail_gas": 0.0, "latence": 0.25, "reb_cost": 0.05, "reb_sec": 180, "s_base": 0.00150, "s_skew": 0.00145},
+    {"nom": "ETH-USDC", "inst": "ETH-USDC", "reseau": "Base", "token": WETH_BASE, "dec": 18, "fee": 500, "gas": 0.03, "fail_gas": 0.0, "latence": 0.25, "reb_cost": 0.05, "reb_sec": 180, "s_base": 0.00150, "s_skew": 0.00145},
     {"nom": "SOL-USDC", "inst": "SOL-USDC", "reseau": "Solana", "mint": WSOL_SOL, "dec": 9, "gas": 0.025, "fail_gas": 0.025, "latence": 0.35, "reb_cost": 0.05, "reb_sec": 30, "s_base": 0.00195, "s_skew": 0.00185}
 ]
 
@@ -269,7 +272,6 @@ def quote_uni_base(token_in, token_out, amt_in_wei, fee=500, check_fresh=False):
     res = uni_quoter.functions.quoteExactInputSingle((token_in, token_out, int(amt_in_wei), 500, 0)).call()
     return int(res[0])
 
-
 def quote_achat_dex(cfg, usdc_in, check_fresh=False):
     amt_in = int(usdc_in * 10**6)
     if cfg["reseau"] == "Base":
@@ -308,6 +310,7 @@ for cfg in CONFIGS:
         "prix_actuel": p_init, "last_okx_scan": 0.0,
         "trades_ok": 0, "annules_quoter": 0, "nb_rebalances": 0,
         "gain_arbitrage_pur": 0.0, "gain_depuis_rebalance": 0.0,
+        "vm_gain": 0.0, "vm_wins": 0, "vm_annules": 0,
         "max_a": 0.0, "max_v": 0.0, "sum_pos": 0.0, "cnt_pos": 0,
         "pause_jusqua": 0.0, "en_transfert_jusqua": 0.0
     }
@@ -323,9 +326,9 @@ if archive and archive.get("version_calibrage") == "vm_10k_v7_clean" and "bots_m
             if k in ALGOS_CT:
                 ALGOS_CT[k].update(v)
     DERNIERS_LOGS.extend(archive.get("logs", []))
-    ajouter_log("♻️ RESTAURATION V7.1 DIRECT ALCHEMY OK")
+    ajouter_log("♻️ RESTAURATION V7.2 (COMPARATEUR VM OPTI ACTIF)")
 else:
-    ajouter_log("🚀 DÉMARRAGE V7.1 | ALCHEMY DIRECT + ICHIMOKU 3UT")
+    ajouter_log("🚀 DÉMARRAGE V7.2 | RENDER US vs VM EUROPE OPTI")
 
 sauvegarder_stats_github(log_ok=True)
 
@@ -357,7 +360,6 @@ LAST_HL_MIDS = {}
 LAST_HL_T = 0.0
 
 def analyser_ut_ichimoku(candles):
-    # 1. On juge UNIQUEMENT sur la dernière bougie officiellement clôturée (candles[:-1])
     h = [float(c["h"]) for c in candles[:-1]]
     l = [float(c["l"]) for c in candles[:-1]]
     c = [float(c["c"]) for c in candles[:-1]]
@@ -365,24 +367,20 @@ def analyser_ut_ichimoku(candles):
     tk = (max(h[-9:]) + min(l[-9:])) / 2.0
     kj = (max(h[-26:]) + min(l[-26:])) / 2.0
 
-    # 2. Nuage actuel (calculé il y a 26 bougies et projeté sous le prix clôturé)
     ssa_now = ((max(h[-35:-26]) + min(l[-35:-26])) / 2.0 + (max(h[-52:-26]) + min(l[-52:-26])) / 2.0) / 2.0
     ssb_now = (max(h[-78:-26]) + min(l[-78:-26])) / 2.0
     k_top, k_bot = max(ssa_now, ssb_now), min(ssa_now, ssb_now)
 
-    # 3. Nuage situé 26 bougies en arrière (là où se trouve réellement la Chikou Span)
     ssa_26 = ((max(h[-61:-52]) + min(l[-61:-52])) / 2.0 + (max(h[-78:-52]) + min(l[-78:-52])) / 2.0) / 2.0
     ssb_26 = (max(h[-104:-52]) + min(l[-104:-52])) / 2.0
     k26_top, k26_bot = max(ssa_26, ssb_26), min(ssa_26, ssb_26)
 
-    # 4. Chikou Span totalement libre face aux prix ET au nuage d'il y a 26 bougies
     chikou_bull = px_cloture > max(h[-27:-24]) and px_cloture > k26_top
     chikou_bear = px_cloture < min(l[-27:-24]) and px_cloture < k26_bot
 
     bull = px_cloture > k_top and tk > kj and chikou_bull
     bear = px_cloture < k_bot and tk < kj and chikou_bear
 
-    # 5. Extraction des vrais plats horizontaux de Kijun/SSB pour les objectifs TP1
     plats = []
     for idx in range(len(h) - 30, len(h)):
         kj_i = (max(h[idx-25:idx+1]) + min(l[idx-25:idx+1])) / 2.0
@@ -508,7 +506,7 @@ def check_ichimoku_structurel():
     except Exception:
         pass
 
-        
+
 def check_actif(b):
     cfg = b["cfg"]
     try:
@@ -535,6 +533,7 @@ def check_actif(b):
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         action = None
         tx_id = "-"
+        lat_vm = 0.15 if cfg["reseau"] == "Base" else 0.18
 
         if can_a:
             qty_recue_dex = quote_achat_dex(cfg, MISE_FIXE_TRADE, check_fresh=False)
@@ -549,7 +548,18 @@ def check_actif(b):
 
             if spread_a > seuil_a:
                 b["pause_jusqua"] = time.time() + COOLDOWN_SECONDES
-                time.sleep(cfg["latence"])
+                time.sleep(lat_vm)
+                bid_vm, _ = lire_carnet_okx(cfg["inst"])
+                qty_vm = quote_achat_dex(cfg, MISE_FIXE_TRADE, check_fresh=False)
+                net_vm = qty_vm * bid_vm * (1.0 - FRAIS_OKX_TAKER) - MISE_FIXE_TRADE - cfg["gas"]
+                if net_vm > 0:
+                    b["vm_gain"] = b.get("vm_gain", 0.0) + net_vm
+                    b["vm_wins"] = b.get("vm_wins", 0) + 1
+                else:
+                    b["vm_annules"] = b.get("vm_annules", 0) + 1
+                    b["vm_gain"] = b.get("vm_gain", 0.0) - cfg["fail_gas"]
+
+                time.sleep(max(0.01, cfg["latence"] - lat_vm))
                 bid_okx_2, _ = lire_carnet_okx(cfg["inst"])
                 qty_recue_2 = quote_achat_dex(cfg, MISE_FIXE_TRADE, check_fresh=True)
                 gain_okx = qty_recue_2 * bid_okx_2 * (1.0 - FRAIS_OKX_TAKER)
@@ -563,13 +573,13 @@ def check_actif(b):
                     b["trades_ok"] += 1
                     b["gain_arbitrage_pur"] += profit_net
                     b["gain_depuis_rebalance"] += profit_net
-                    action = f"✅ GAGNÉ ACHAT (+{profit_net:.2f} € | +{sp_a_pct:.2f}%)"
+                    action = f"✅ GAGNÉ ACHAT (+{profit_net:.2f} € | VM:{net_vm:+.2f}€)"
                 else:
                     b["annules_quoter"] += 1
                     if cfg["fail_gas"] > 0:
                         b["dex_usdc"] -= cfg["fail_gas"]
                         b["gain_arbitrage_pur"] -= cfg["fail_gas"]
-                    action = f"🛡️ ANNULÉ {cfg['reseau']} (-{cfg['fail_gas']:.3f} € gas)"
+                    action = f"🛡️ ANNULÉ Render (VM opti: {net_vm:+.2f}€)"
 
         if not action and can_v:
             qty_est_v = MISE_FIXE_TRADE / ask_okx
@@ -585,7 +595,19 @@ def check_actif(b):
 
             if spread_v > seuil_v:
                 b["pause_jusqua"] = time.time() + COOLDOWN_SECONDES
-                time.sleep(cfg["latence"])
+                time.sleep(lat_vm)
+                _, ask_vm = lire_carnet_okx(cfg["inst"])
+                qty_vm_v = MISE_FIXE_TRADE / ask_vm
+                usdc_vm = quote_vente_dex(cfg, qty_vm_v, check_fresh=False)
+                net_vm = usdc_vm - MISE_FIXE_TRADE * (1.0 + FRAIS_OKX_TAKER) - cfg["gas"]
+                if net_vm > 0:
+                    b["vm_gain"] = b.get("vm_gain", 0.0) + net_vm
+                    b["vm_wins"] = b.get("vm_wins", 0) + 1
+                else:
+                    b["vm_annules"] = b.get("vm_annules", 0) + 1
+                    b["vm_gain"] = b.get("vm_gain", 0.0) - cfg["fail_gas"]
+
+                time.sleep(max(0.01, cfg["latence"] - lat_vm))
                 _, ask_okx_2 = lire_carnet_okx(cfg["inst"])
                 qty_okx_2 = MISE_FIXE_TRADE / ask_okx_2
                 usdc_recu_2 = quote_vente_dex(cfg, qty_okx_2, check_fresh=True)
@@ -600,23 +622,23 @@ def check_actif(b):
                     b["trades_ok"] += 1
                     b["gain_arbitrage_pur"] += profit_net
                     b["gain_depuis_rebalance"] += profit_net
-                    action = f"✅ GAGNÉ VENTE (+{profit_net:.2f} € | +{sp_v_pct:.2f}%)"
+                    action = f"✅ GAGNÉ VENTE (+{profit_net:.2f} € | VM:{net_vm:+.2f}€)"
                 else:
                     b["annules_quoter"] += 1
                     if cfg["fail_gas"] > 0:
                         b["dex_usdc"] -= cfg["fail_gas"]
                         b["gain_arbitrage_pur"] -= cfg["fail_gas"]
-                    action = f"🛡️ ANNULÉ {cfg['reseau']} (-{cfg['fail_gas']:.3f} € gas)"
+                    action = f"🛡️ ANNULÉ Render (VM opti: {net_vm:+.2f}€)"
 
         if action:
-            ajouter_log(f"[{now_str}] [{cfg['nom']}] {action} | Mise:{MISE_FIXE_TRADE:.0f}€ | TX:{tx_id} | Cumul: {b['gain_arbitrage_pur']:+.2f} €")
+            ajouter_log(f"[{now_str}] [{cfg['nom']}] {action} | Mise:{MISE_FIXE_TRADE:.0f}€ | TX:{tx_id}")
             sauvegarder_stats_github(log_ok=True)
     except Exception as e:
         if time.time() - b.get("last_err_log", 0) > 60:
             b["last_err_log"] = time.time()
             ajouter_log(f"⚠️ [{cfg['nom']}] {str(e)[:80]}")
 
-ajouter_log("=== DÉMARRAGE V7.1 | ALCHEMY DIRECT + ICHIMOKU 3UT ===")
+ajouter_log("=== DÉMARRAGE V7.2 | COMPARATEUR VM OPTI + ICHIMOKU 3UT ===")
 end_time = time.time() + (DUREE_MINUTES * 60)
 last_live = 0.0
 
@@ -639,7 +661,7 @@ while time.time() < end_time:
 
     if time.time() - last_live >= 900:
         now_l = datetime.now().strftime("%H:%M:%S")
-        r_arb = " | ".join(f"{k}:{v['gain_arbitrage_pur']:+.2f}€" for k, v in BOTS.items())
+        r_arb = " | ".join(f"{k}:{v['gain_arbitrage_pur']:+.2f}€(VM:{v.get('vm_gain',0.0):+.2f}€)" for k, v in BOTS.items())
         r_ct = " | ".join(f"{v['coin']}:{v['gain']:+.2f}€" for v in ALGOS_CT.values())
         ajouter_log(f"[{now_l}] SCAN 15M -> {r_arb} || ICHI: {r_ct}")
         sauvegarder_stats_github(log_ok=False)
