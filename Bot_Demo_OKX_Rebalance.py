@@ -255,17 +255,19 @@ def quote_uni_base(token_in, token_out, amt_in_wei, fee=500, check_fresh=False):
         if time.time() - int(bloc["timestamp"]) > 6.0:
             ETAT_WEB["rpc_lag"] += 1
             raise ValueError("RPC Base lag > 6s")
-    best = 0
-    for f_try in (100, 500):
-        try:
-            res = uni_quoter.functions.quoteExactInputSingle((token_in, token_out, int(amt_in_wei), f_try, 0)).call()
-            if int(res[0]) > best:
-                best = int(res[0])
-        except Exception:
-            pass
-    if best == 0:
-        raise ValueError("Quote Base vide")
-    return best
+        best = 0
+        for f_try in (100, 500):
+            try:
+                res = uni_quoter.functions.quoteExactInputSingle((token_in, token_out, int(amt_in_wei), f_try, 0)).call()
+                if int(res[0]) > best:
+                    best = int(res[0])
+            except Exception:
+                pass
+        if best == 0:
+            raise ValueError("Quote Base vide")
+        return best
+    res = uni_quoter.functions.quoteExactInputSingle((token_in, token_out, int(amt_in_wei), 500, 0)).call()
+    return int(res[0])
 
 
 def quote_achat_dex(cfg, usdc_in, check_fresh=False):
