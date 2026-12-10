@@ -518,7 +518,7 @@ def check_actif(b):
 
         now = time.time()
         var_okx = abs(p_mid - b["last_okx_scan"]) / max(b["last_okx_scan"], 1.0)
-        if var_okx < 0.0003 and (now - b.get("last_rpc_t", 0.0)) < 4.0:
+        if var_okx < 0.0006 and (now - b.get("last_rpc_t", 0.0)) < 12.0:
             return
         b["last_okx_scan"] = p_mid
         b["last_rpc_t"] = now
