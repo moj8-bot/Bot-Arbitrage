@@ -54,13 +54,14 @@ def sauvegarder_stats_github(log_ok=False):
             "algos_ct": {
                 k: {
                     "gain": v["gain"], "wins": v["wins"], "losses": v["losses"],
-                    "annules": v["annules"], "max_dd": v["max_dd"]
+                    "annules": v["annules"], "max_dd": v["max_dd"],
+                    "pos": v["pos"], "kj_trail": v.get("kj_trail", 0.0), "plats": v.get("plats", [])
                 } for k, v in ALGOS_CT.items()
             },
             "logs": DERNIERS_LOGS[:45]
         }
         b64 = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("utf-8")
-        body = {"message": "Sauvegarde auto v7.2 VM Comparateur", "content": b64}
+        body = {"message": "Sauvegarde auto v7.3 PnL Latent", "content": b64}
         if GH_SHA:
             body["sha"] = GH_SHA
         r_put = requests.put(url, headers=gh_headers(), json=body, timeout=5)
@@ -86,6 +87,9 @@ def charger_stats_github():
         pass
     return None
 
+
+LAST_HL_MIDS = {}
+LAST_HL_T = 0.0
 
 ETAT_WEB = {
     "gain": 0.0, "trades": 0, "rebal": 0, "annules": 0, "rpc_lag": 0,
@@ -135,9 +139,20 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
             </tr>"""
 
         lignes_ct = ""
+        total_latent_ct = 0.0
         for nom, a in ALGOS_CT.items():
             c_g = "#3fb950" if a["gain"] >= 0 else "#f85149"
-            statut_pos = f"<span style='color:#f0883e'>EN COURS ({a['pos']['sens']})</span>" if a["pos"] else a["signal_live"]
+            if a["pos"]:
+                p = a["pos"]
+                px_now = float(LAST_HL_MIDS.get(a["coin"], p["entree"]))
+                poids = 0.5 if p.get("tp1_pris") else 1.0
+                pnl_pct = ((px_now - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - px_now) / p["entree"])
+                pnl_lat = MISE_FIXE_TRADE * (p.get("pnl_partiel", 0.0) + poids * (pnl_pct - 2 * FRAIS_HL_TAKER))
+                total_latent_ct += pnl_lat
+                c_lat = "#3fb950" if pnl_lat >= 0 else "#f85149"
+                statut_pos = f"<span style='color:#f0883e;font-weight:bold'>EN COURS ({p['sens']} @ {p['entree']:.2f}$)</span><br><span style='color:{c_lat};font-weight:bold'>Latent: {pnl_lat:+.2f} € ({pnl_pct*100:+.2f}%)</span>"
+            else:
+                statut_pos = a["signal_live"]
             lignes_ct += f"""<tr style='border-bottom:1px solid #30363d'>
               <td style='padding:8px 4px;font-weight:bold'>{nom}<br><span style='color:#8b949e;font-size:11px;font-weight:normal'>{a['desc']}</span></td>
               <td style='padding:8px 4px;color:{c_g};font-weight:bold'>{a['gain']:+.2f} €<br><span style='color:#f85149;font-size:11px'>DD {a['max_dd']:.2f}€</span></td>
@@ -149,16 +164,17 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
         total_vm = sum(b.get("vm_gain", 0.0) for b in BOTS.values())
         total_ct = sum(a["gain"] for a in ALGOS_CT.values())
         total_global = total_arb + total_ct
+        c_lat_glob = "#3fb950" if total_latent_ct >= 0 else "#f85149"
         lignes_html = "".join(f"<div style='padding:6px 0;border-bottom:1px solid #222;font-family:monospace;font-size:13px'>{l}</div>" for l in DERNIERS_LOGS)
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
-        <meta http-equiv='refresh' content='10'><title>Bot V7.2 — Comparateur VM Opti & Ichimoku</title></head>
+        <meta http-equiv='refresh' content='10'><title>Bot V7.3 — PnL Latent & Comparateur VM</title></head>
         <body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:15px;max-width:740px;margin:auto'>
-        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V7.2 (Render US vs VM Europe Opti + Ichimoku 3UT)</h2>
+        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V7.3 (Render US vs VM Europe + Ichimoku 3UT Latent)</h2>
         <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Mises 1200€ • Alchemy Eco Pool 500 • Simulation VM 0.15s/0.18s incluse • RPC Lag: {ETAT_WEB['rpc_lag']}</div>
 
         <div style='display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:15px'>
           <div style='background:#161b22;padding:10px;border-radius:8px;border:1px solid #30363d'>
-            <div style='color:#8b949e;font-size:11px'>GAIN GLOBAL (RENDER)</div>
+            <div style='color:#8b949e;font-size:11px'>GAIN GLOBAL FERMÉ</div>
             <div style='color:#3fb950;font-size:20px;font-weight:bold'>{total_global:+.2f} €</div>
           </div>
           <div style='background:#161b22;padding:10px;border-radius:8px;border:1px solid #30363d'>
@@ -166,15 +182,15 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
             <div style='color:#58a6ff;font-size:16px;font-weight:bold'>{total_arb:+.2f}€ / <span style='color:#d2a8ff'>{total_vm:+.2f}€</span></div>
           </div>
           <div style='background:#161b22;padding:10px;border-radius:8px;border:1px solid #30363d'>
-            <div style='color:#8b949e;font-size:11px'>ICHIMOKU 3UT (PÉLOILLE)</div>
-            <div style='color:#d2a8ff;font-size:18px;font-weight:bold'>{total_ct:+.2f} €</div>
+            <div style='color:#8b949e;font-size:11px'>ICHIMOKU 3UT (FERMÉ / LATENT)</div>
+            <div style='color:#d2a8ff;font-size:16px;font-weight:bold'>{total_ct:+.2f}€ <span style='font-size:12px;color:{c_lat_glob}'>({total_latent_ct:+.2f}€)</span></div>
           </div>
         </div>
 
         <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📈 Ichimoku 3 UT Structurel (4H / 1H / 15m • Bougies clôturées + Chikou 26)</h3>
         <table style='width:100%;border-collapse:collapse;background:#161b22;border-radius:8px;margin-bottom:15px;text-align:left'>
           <thead><tr style='color:#8b949e;font-size:11px;border-bottom:1px solid #30363d'>
-            <th style='padding:8px 4px'>ACTIF</th><th style='padding:8px 4px'>GAIN / DD</th><th style='padding:8px 4px'>RÉSULTATS</th><th style='padding:8px 4px'>ALIGNEMENT LIVE</th>
+            <th style='padding:8px 4px'>ACTIF</th><th style='padding:8px 4px'>GAIN / DD</th><th style='padding:8px 4px'>RÉSULTATS</th><th style='padding:8px 4px'>POSITION / LATENT LIVE</th>
           </tr></thead>
           <tbody>{lignes_ct}</tbody>
         </table>
@@ -243,12 +259,12 @@ UNI_ABI = [{
     "type": "function"
 }]
 
-w3_base = Web3(Web3.HTTPProvider(ALCHEMY_URL if ALCHEMY_URL.startswith("http") else "https://base.org", request_kwargs={"timeout": 3}))
-w3_sepolia = Web3(Web3.HTTPProvider(SEPOLIA_RPC, request_kwargs={"timeout": 4}))
+w3_base = Web3(Web3.HTTPProvider(ALCHEMY_URL if ALCHEMY_URL.startswith("http") else "https://base.org", request_kwargs={"timeout": 4}))
+w3_sepolia = Web3(Web3.HTTPProvider(SEPOLIA_RPC, request_kwargs={"timeout": 5}))
 uni_quoter = w3_base.eth.contract(address=UNI_QUOTER_ADDR, abi=UNI_ABI)
 
 def lire_carnet_okx(inst_id):
-    r = requests.get(f"https://{OKX_HOST}/api/v5/market/ticker?instId={inst_id}", timeout=3).json()
+    r = requests.get(f"https://{OKX_HOST}/api/v5/market/ticker?instId={inst_id}", timeout=8).json()
     d = next(iter(r["data"]))
     return float(d["bidPx"]), float(d["askPx"])
 
@@ -277,14 +293,14 @@ def quote_achat_dex(cfg, usdc_in, check_fresh=False):
     if cfg["reseau"] == "Base":
         return quote_uni_base(USDC_BASE, cfg["token"], amt_in, cfg["fee"], check_fresh) / (10**cfg["dec"])
     url = f"https://{JUP_HOST}/swap/v1/quote?inputMint={USDC_SOL}&outputMint={cfg['mint']}&amount={amt_in}&slippageBps=50"
-    return int(requests.get(url, timeout=3).json()["outAmount"]) / (10**cfg["dec"])
+    return int(requests.get(url, timeout=4).json()["outAmount"]) / (10**cfg["dec"])
 
 def quote_vente_dex(cfg, token_in, check_fresh=False):
     amt_in = int(token_in * (10**cfg["dec"]))
     if cfg["reseau"] == "Base":
         return quote_uni_base(cfg["token"], USDC_BASE, amt_in, cfg["fee"], check_fresh) / 10**6
     url = f"https://{JUP_HOST}/swap/v1/quote?inputMint={cfg['mint']}&outputMint={USDC_SOL}&amount={amt_in}&slippageBps=50"
-    return int(requests.get(url, timeout=3).json()["outAmount"]) / 10**6
+    return int(requests.get(url, timeout=4).json()["outAmount"]) / 10**6
 
 def executer_tx_sepolia():
     try:
@@ -326,9 +342,9 @@ if archive and archive.get("version_calibrage") == "vm_10k_v7_clean" and "bots_m
             if k in ALGOS_CT:
                 ALGOS_CT[k].update(v)
     DERNIERS_LOGS.extend(archive.get("logs", []))
-    ajouter_log("♻️ RESTAURATION V7.2 (COMPARATEUR VM OPTI ACTIF)")
+    ajouter_log("♻️ RESTAURATION V7.3 (PNL LATENT + POSITIONS EN COURS OK)")
 else:
-    ajouter_log("🚀 DÉMARRAGE V7.2 | RENDER US vs VM EUROPE OPTI")
+    ajouter_log("🚀 DÉMARRAGE V7.3 | PNL LATENT + COMPARATEUR VM OPTI")
 
 sauvegarder_stats_github(log_ok=True)
 
@@ -356,8 +372,6 @@ def verifier_rebalance(b, p_act):
 
 
 LAST_ICHI_SCAN = 0.0
-LAST_HL_MIDS = {}
-LAST_HL_T = 0.0
 
 def analyser_ut_ichimoku(candles):
     h = [float(c["h"]) for c in candles[:-1]]
@@ -396,12 +410,12 @@ def fetch_candles_hl(coin, interval, nb=115):
     return requests.post(f"https://{HL_HOST}/info", json={
         "type": "candleSnapshot",
         "req": {"coin": coin, "interval": interval, "startTime": start_ms, "endTime": end_ms}
-    }, timeout=4).json()
+    }, timeout=5).json()
 
 def lire_bid_ask_hl(coin):
     global LAST_HL_MIDS, LAST_HL_T
     if time.time() - LAST_HL_T >= 1.5 or coin not in LAST_HL_MIDS:
-        LAST_HL_MIDS = requests.post(f"https://{HL_HOST}/info", json={"type": "allMids"}, timeout=3).json()
+        LAST_HL_MIDS = requests.post(f"https://{HL_HOST}/info", json={"type": "allMids"}, timeout=4).json()
         LAST_HL_T = time.time()
     px = float(LAST_HL_MIDS[coin])
     return px * 0.9999, px * 1.0001
@@ -453,6 +467,7 @@ def check_ichimoku_structurel():
                             p["pnl_partiel"] = 0.5 * (((p["tp1"] - p["entree"]) / p["entree"]) - 2 * FRAIS_HL_TAKER)
                             p["sl"] = p["entree"] * 1.0008
                             ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 50% sur Plat SSB + Break-Even activé !")
+                            sauvegarder_stats_github(log_ok=True)
                         if kj_t > 0 and bid < kj_t:
                             pnl_rest = (bid - p["entree"]) / p["entree"]
                             poids = 0.5 if p["tp1_pris"] else 1.0
@@ -472,6 +487,7 @@ def check_ichimoku_structurel():
                             p["pnl_partiel"] = 0.5 * (((p["entree"] - p["tp1"]) / p["entree"]) - 2 * FRAIS_HL_TAKER)
                             p["sl"] = p["entree"] * 0.9992
                             ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 50% sur Plat SSB + Break-Even activé !")
+                            sauvegarder_stats_github(log_ok=True)
                         if kj_t > 0 and ask > kj_t:
                             pnl_rest = (p["entree"] - ask) / p["entree"]
                             poids = 0.5 if p["tp1_pris"] else 1.0
@@ -497,12 +513,14 @@ def check_ichimoku_structurel():
                     tp1 = cibles[0] if cibles else ask * 1.035
                     algo["pos"] = {"sens": "LONG", "entree": ask, "sl": sl_s, "tp1": tp1, "tp1_pris": False, "pnl_partiel": 0.0}
                     ajouter_log(f"[{now_s}] [{nom}] ⚡ ALIGNEMENT HAUSSIER 4H/1H/15m @ {ask:.2f}$ (TP1 Plat:{tp1:.2f}$)")
+                    sauvegarder_stats_github(log_ok=True)
                 elif r4 and r1 and r15 and (kj15 - px15) / kj15 <= 0.008:
                     sl_s = max(kj15 * 1.002, bid * 1.005)
                     cibles = [x for x in plats if x <= bid * 0.985]
                     tp1 = cibles[-1] if cibles else bid * 0.965
                     algo["pos"] = {"sens": "SHORT", "entree": bid, "sl": sl_s, "tp1": tp1, "tp1_pris": False, "pnl_partiel": 0.0}
                     ajouter_log(f"[{now_s}] [{nom}] ⚡ ALIGNEMENT BAISSIER 4H/1H/15m @ {bid:.2f}$ (TP1 Plat:{tp1:.2f}$)")
+                    sauvegarder_stats_github(log_ok=True)
     except Exception:
         pass
 
@@ -634,11 +652,11 @@ def check_actif(b):
             ajouter_log(f"[{now_str}] [{cfg['nom']}] {action} | Mise:{MISE_FIXE_TRADE:.0f}€ | TX:{tx_id}")
             sauvegarder_stats_github(log_ok=True)
     except Exception as e:
-        if time.time() - b.get("last_err_log", 0) > 60:
+        if "timed out" not in str(e).lower() and time.time() - b.get("last_err_log", 0) > 60:
             b["last_err_log"] = time.time()
             ajouter_log(f"⚠️ [{cfg['nom']}] {str(e)[:80]}")
 
-ajouter_log("=== DÉMARRAGE V7.2 | COMPARATEUR VM OPTI + ICHIMOKU 3UT ===")
+ajouter_log("=== DÉMARRAGE V7.3 | PNL LATENT + COMPARATEUR VM OPTI ===")
 end_time = time.time() + (DUREE_MINUTES * 60)
 last_live = 0.0
 
