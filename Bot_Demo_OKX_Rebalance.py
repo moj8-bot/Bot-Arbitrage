@@ -61,7 +61,7 @@ def sauvegarder_stats_github(log_ok=False):
             "logs": DERNIERS_LOGS[:45]
         }
         b64 = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("utf-8")
-        body = {"message": "Sauvegarde auto v7.4 Top 10 Hyperliquid", "content": b64}
+        body = {"message": "Sauvegarde auto v7.5 Risk 2pct 10k", "content": b64}
         if GH_SHA:
             body["sha"] = GH_SHA
         r_put = requests.put(url, headers=gh_headers(), json=body, timeout=5)
@@ -90,6 +90,10 @@ def charger_stats_github():
 
 LAST_HL_MIDS = {}
 LAST_HL_T = 0.0
+CAPITAL_ICHI_INIT = 10000.0
+RISQUE_PCT_ICHI = 0.02
+LEVIER_MAX_ICHI = 1.0
+LEVIER_GLOBAL_MAX = 5.0
 
 ETAT_WEB = {
     "gain": 0.0, "trades": 0, "rebal": 0, "annules": 0, "rpc_lag": 0,
@@ -111,6 +115,7 @@ ALGOS_CT = {
     "10. Ichimoku 3UT (LTC)": {"coin": "LTC",  "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."}
 }
 
+
 class DashboardHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
@@ -130,19 +135,24 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
               <td style='padding:8px 4px;color:#58a6ff;font-size:12px'>{pic_val:+.3f}%<br><span style='color:#d2a8ff'>moy +{moy_b:.3f}%</span></td>
             </tr>"""
 
+        total_ct = sum(a["gain"] for a in ALGOS_CT.values())
+        cap_ichi_actuel = CAPITAL_ICHI_INIT + total_ct
+        expo_totale = sum(a["pos"].get("mise", 0.0) for a in ALGOS_CT.values() if a["pos"])
         lignes_ct = ""
         total_latent_ct = 0.0
         for nom, a in ALGOS_CT.items():
             c_g = "#3fb950" if a["gain"] >= 0 else "#f85149"
             if a["pos"]:
                 p = a["pos"]
+                mise_p = p.get("mise", MISE_FIXE_TRADE)
+                lev_p = mise_p / max(cap_ichi_actuel, 1.0)
                 px_now = float(LAST_HL_MIDS.get(a["coin"], p["entree"]))
                 poids = 0.5 if p.get("tp1_pris") else 1.0
                 pnl_pct = ((px_now - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - px_now) / p["entree"])
-                pnl_lat = MISE_FIXE_TRADE * (p.get("pnl_partiel", 0.0) + poids * (pnl_pct - 2 * FRAIS_HL_TAKER))
+                pnl_lat = mise_p * (p.get("pnl_partiel", 0.0) + poids * (pnl_pct - 2 * FRAIS_HL_TAKER))
                 total_latent_ct += pnl_lat
                 c_lat = "#3fb950" if pnl_lat >= 0 else "#f85149"
-                statut_pos = f"<span style='color:#f0883e;font-weight:bold'>EN COURS ({p['sens']} @ {p['entree']:.2f}$)</span><br><span style='color:{c_lat};font-weight:bold'>Latent: {pnl_lat:+.2f} € ({pnl_pct*100:+.2f}%)</span>"
+                statut_pos = f"<span style='color:#f0883e;font-weight:bold'>{p['sens']} @ {p['entree']:.4f}$ ({mise_p:.0f}€ • {lev_p:.2f}x)</span><br><span style='color:{c_lat};font-weight:bold'>Latent: {pnl_lat:+.2f} € ({pnl_pct*100:+.2f}%)</span>"
             else:
                 statut_pos = a["signal_live"]
             lignes_ct += f"""<tr style='border-bottom:1px solid #30363d'>
@@ -154,15 +164,14 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
 
         total_arb = sum(b["gain_arbitrage_pur"] for b in BOTS.values())
         total_vm = sum(b.get("vm_gain", 0.0) for b in BOTS.values())
-        total_ct = sum(a["gain"] for a in ALGOS_CT.values())
         total_global = total_arb + total_ct
         c_lat_glob = "#3fb950" if total_latent_ct >= 0 else "#f85149"
         lignes_html = "".join(f"<div style='padding:6px 0;border-bottom:1px solid #222;font-family:monospace;font-size:13px'>{l}</div>" for l in DERNIERS_LOGS)
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
-        <meta http-equiv='refresh' content='10'><title>Bot V7.4 — Top 10 Hyperliquid & Arbitrage</title></head>
+        <meta http-equiv='refresh' content='10'><title>Bot V7.5 — Ichimoku 10k€ Risque 2% & Arbitrage</title></head>
         <body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:15px;max-width:740px;margin:auto'>
-        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V7.4 (Top 10 Hyperliquid Ichimoku + Arbitrage ETH/SOL)</h2>
-        <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Mises 1200€ • Alchemy Eco Pool 500 • Simulation VM 0.15s/0.18s incluse • RPC Lag: {ETAT_WEB['rpc_lag']}</div>
+        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V7.5 (Ichimoku 10k€ • Risque 2%/Trade + Arbitrage)</h2>
+        <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Capital Ichi: {cap_ichi_actuel:,.2f}€ • Risque 2%: {cap_ichi_actuel*0.02:.0f}€/trade • Expo ouverte: {expo_totale:,.0f}€ / {cap_ichi_actuel*LEVIER_GLOBAL_MAX:,.0f}€ max</div>
 
         <div style='display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:15px'>
           <div style='background:#161b22;padding:10px;border-radius:8px;border:1px solid #30363d'>
@@ -174,12 +183,12 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
             <div style='color:#58a6ff;font-size:16px;font-weight:bold'>{total_arb:+.2f}€ / <span style='color:#d2a8ff'>{total_vm:+.2f}€</span></div>
           </div>
           <div style='background:#161b22;padding:10px;border-radius:8px;border:1px solid #30363d'>
-            <div style='color:#8b949e;font-size:11px'>ICHIMOKU TOP 10 (FERMÉ / LATENT)</div>
+            <div style='color:#8b949e;font-size:11px'>ICHIMOKU 10k€ (FERMÉ / LAT)</div>
             <div style='color:#d2a8ff;font-size:16px;font-weight:bold'>{total_ct:+.2f}€ <span style='font-size:12px;color:{c_lat_glob}'>({total_latent_ct:+.2f}€)</span></div>
           </div>
         </div>
 
-        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📈 Ichimoku 3 UT Structurel — Top 10 Hyperliquid (4H / 1H / 15m)</h3>
+        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📈 Ichimoku 3 UT — Top 10 Hyperliquid (Risque 2% = {cap_ichi_actuel*0.02:.0f}€ • Plafond 1x/5x)</h3>
         <table style='width:100%;border-collapse:collapse;background:#161b22;border-radius:8px;margin-bottom:15px;text-align:left'>
           <thead><tr style='color:#8b949e;font-size:11px;border-bottom:1px solid #30363d'>
             <th style='padding:8px 4px'>ACTIF</th><th style='padding:8px 4px'>GAIN / DD</th><th style='padding:8px 4px'>RÉSULTATS</th><th style='padding:8px 4px'>POSITION / LATENT LIVE</th>
@@ -334,9 +343,9 @@ if archive and archive.get("version_calibrage") == "vm_10k_v7_clean" and "bots_m
             if k in ALGOS_CT:
                 ALGOS_CT[k].update(v)
     DERNIERS_LOGS.extend(archive.get("logs", []))
-    ajouter_log("♻️ RESTAURATION V7.4 (TOP 10 HYPERLIQUID + POSITIONS EN COURS OK)")
+    ajouter_log("♻️ RESTAURATION V7.5 (ICHIMOKU 10K€ • RISQUE 2% ACTIF)")
 else:
-    ajouter_log("🚀 DÉMARRAGE V7.4 | TOP 10 HYPERLIQUID ICHIMOKU + ARBITRAGE")
+    ajouter_log("🚀 DÉMARRAGE V7.5 | ICHIMOKU 10K€ RISQUE 2% + ARBITRAGE")
 
 sauvegarder_stats_github(log_ok=True)
 
@@ -412,6 +421,17 @@ def lire_bid_ask_hl(coin):
     px = float(LAST_HL_MIDS[coin])
     return px * 0.9999, px * 1.0001
 
+def calculer_mise_2pct(entree, sl):
+    cap_actuel = CAPITAL_ICHI_INIT + sum(a["gain"] for a in ALGOS_CT.values())
+    expo_ouverte = sum(a["pos"].get("mise", 0.0) for a in ALGOS_CT.values() if a["pos"])
+    marge_restante = max(0.0, (cap_actuel * LEVIER_GLOBAL_MAX) - expo_ouverte)
+    risque_eur = cap_actuel * RISQUE_PCT_ICHI
+    dist_sl = (abs(entree - sl) / max(entree, 1e-9)) + (2 * FRAIS_HL_TAKER)
+    mise_ideale = risque_eur / max(dist_sl, 0.003)
+    mise_plafonnee = min(mise_ideale, cap_actuel * LEVIER_MAX_ICHI, marge_restante)
+    levier = mise_plafonnee / max(cap_actuel, 1.0)
+    return round(mise_plafonnee, 2), levier
+
 def check_ichimoku_structurel():
     global LAST_ICHI_SCAN
     try:
@@ -453,12 +473,13 @@ def check_ichimoku_structurel():
 
             if algo["pos"]:
                 p = algo["pos"]
+                mise_p = p.get("mise", MISE_FIXE_TRADE)
                 kj_t = algo.get("kj_trail", 0.0)
                 if p["sens"] == "LONG":
                     if bid <= p["sl"]:
                         pnl_rest = (p["sl"] - p["entree"]) / p["entree"]
                         poids = 0.5 if p["tp1_pris"] else 1.0
-                        net = MISE_FIXE_TRADE * (p["pnl_partiel"] + poids * (pnl_rest - 2 * FRAIS_HL_TAKER))
+                        net = mise_p * (p["pnl_partiel"] + poids * (pnl_rest - 2 * FRAIS_HL_TAKER))
                         algo["pos"] = None
                     else:
                         if not p["tp1_pris"] and bid >= p["tp1"]:
@@ -470,7 +491,7 @@ def check_ichimoku_structurel():
                         if kj_t > 0 and bid < kj_t:
                             pnl_rest = (bid - p["entree"]) / p["entree"]
                             poids = 0.5 if p["tp1_pris"] else 1.0
-                            net = MISE_FIXE_TRADE * (p["pnl_partiel"] + poids * (pnl_rest - 2 * FRAIS_HL_TAKER))
+                            net = mise_p * (p["pnl_partiel"] + poids * (pnl_rest - 2 * FRAIS_HL_TAKER))
                             algo["pos"] = None
                         else:
                             continue
@@ -478,7 +499,7 @@ def check_ichimoku_structurel():
                     if ask >= p["sl"]:
                         pnl_rest = (p["entree"] - p["sl"]) / p["entree"]
                         poids = 0.5 if p["tp1_pris"] else 1.0
-                        net = MISE_FIXE_TRADE * (p["pnl_partiel"] + poids * (pnl_rest - 2 * FRAIS_HL_TAKER))
+                        net = mise_p * (p["pnl_partiel"] + poids * (pnl_rest - 2 * FRAIS_HL_TAKER))
                         algo["pos"] = None
                     else:
                         if not p["tp1_pris"] and ask <= p["tp1"]:
@@ -490,7 +511,7 @@ def check_ichimoku_structurel():
                         if kj_t > 0 and ask > kj_t:
                             pnl_rest = (p["entree"] - ask) / p["entree"]
                             poids = 0.5 if p["tp1_pris"] else 1.0
-                            net = MISE_FIXE_TRADE * (p["pnl_partiel"] + poids * (pnl_rest - 2 * FRAIS_HL_TAKER))
+                            net = mise_p * (p["pnl_partiel"] + poids * (pnl_rest - 2 * FRAIS_HL_TAKER))
                             algo["pos"] = None
                         else:
                             continue
@@ -508,17 +529,23 @@ def check_ichimoku_structurel():
                 plats = algo.get("plats", [])
                 if b4 and b1 and b15 and (px15 - kj15) / kj15 <= 0.008:
                     sl_s = min(kj15 * 0.998, ask * 0.995)
+                    mise_dyn, lev_dyn = calculer_mise_2pct(ask, sl_s)
+                    if mise_dyn < 200.0:
+                        continue
                     cibles = [x for x in plats if x >= ask * 1.015]
                     tp1 = cibles[0] if cibles else ask * 1.035
-                    algo["pos"] = {"sens": "LONG", "entree": ask, "sl": sl_s, "tp1": tp1, "tp1_pris": False, "pnl_partiel": 0.0}
-                    ajouter_log(f"[{now_s}] [{nom}] ⚡ ALIGNEMENT HAUSSIER 4H/1H/15m @ {ask:.4f}$ (TP1 Plat:{tp1:.4f}$)")
+                    algo["pos"] = {"sens": "LONG", "entree": ask, "sl": sl_s, "tp1": tp1, "tp1_pris": False, "pnl_partiel": 0.0, "mise": mise_dyn}
+                    ajouter_log(f"[{now_s}] [{nom}] ⚡ LONG 4H/1H/15m @ {ask:.4f}$ | Mise:{mise_dyn:.0f}€ (Lev {lev_dyn:.2f}x, Risque 2%) | TP1:{tp1:.4f}$")
                     sauvegarder_stats_github(log_ok=True)
                 elif r4 and r1 and r15 and (kj15 - px15) / kj15 <= 0.008:
                     sl_s = max(kj15 * 1.002, bid * 1.005)
+                    mise_dyn, lev_dyn = calculer_mise_2pct(bid, sl_s)
+                    if mise_dyn < 200.0:
+                        continue
                     cibles = [x for x in plats if x <= bid * 0.985]
                     tp1 = cibles[-1] if cibles else bid * 0.965
-                    algo["pos"] = {"sens": "SHORT", "entree": bid, "sl": sl_s, "tp1": tp1, "tp1_pris": False, "pnl_partiel": 0.0}
-                    ajouter_log(f"[{now_s}] [{nom}] ⚡ ALIGNEMENT BAISSIER 4H/1H/15m @ {bid:.4f}$ (TP1 Plat:{tp1:.4f}$)")
+                    algo["pos"] = {"sens": "SHORT", "entree": bid, "sl": sl_s, "tp1": tp1, "tp1_pris": False, "pnl_partiel": 0.0, "mise": mise_dyn}
+                    ajouter_log(f"[{now_s}] [{nom}] ⚡ SHORT 4H/1H/15m @ {bid:.4f}$ | Mise:{mise_dyn:.0f}€ (Lev {lev_dyn:.2f}x, Risque 2%) | TP1:{tp1:.4f}$")
                     sauvegarder_stats_github(log_ok=True)
     except Exception:
         pass
@@ -655,7 +682,7 @@ def check_actif(b):
             b["last_err_log"] = time.time()
             ajouter_log(f"⚠️ [{cfg['nom']}] {str(e)[:80]}")
 
-ajouter_log("=== DÉMARRAGE V7.4 | TOP 10 HYPERLIQUID + ARBITRAGE ===")
+ajouter_log("=== DÉMARRAGE V7.5 | ICHIMOKU 10K€ RISQUE 2% + ARBITRAGE ===")
 end_time = time.time() + (DUREE_MINUTES * 60)
 last_live = 0.0
 
