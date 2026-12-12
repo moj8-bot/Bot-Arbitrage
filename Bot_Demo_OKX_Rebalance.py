@@ -61,7 +61,7 @@ def sauvegarder_stats_github(log_ok=False):
             "logs": DERNIERS_LOGS[:45]
         }
         b64 = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("utf-8")
-        body = {"message": "Sauvegarde auto v7.3 PnL Latent", "content": b64}
+        body = {"message": "Sauvegarde auto v7.4 Top 10 Hyperliquid", "content": b64}
         if GH_SHA:
             body["sha"] = GH_SHA
         r_put = requests.put(url, headers=gh_headers(), json=body, timeout=5)
@@ -99,24 +99,16 @@ ETAT_WEB = {
 
 BOTS = {}
 ALGOS_CT = {
-    "1. Ichimoku 3UT (SOL)": {
-        "coin": "SOL", "ut_sortie": "h1_kj",
-        "desc": "4H/1H/15m • 50% Plat SSB + Trail Kijun 1H",
-        "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0,
-        "pos": None, "cooldown": 0.0, "signal_live": "Init 4H/1H/15m..."
-    },
-    "2. Ichimoku 3UT (ETH)": {
-        "coin": "ETH", "ut_sortie": "h4_kj",
-        "desc": "4H/1H/15m • 50% Plat SSB + Trail Kijun 4H",
-        "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0,
-        "pos": None, "cooldown": 0.0, "signal_live": "Init 4H/1H/15m..."
-    },
-    "3. Ichimoku 3UT (BTC)": {
-        "coin": "BTC", "ut_sortie": "h1_kj",
-        "desc": "4H/1H/15m • 50% Plat SSB + Trail Kijun 1H",
-        "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0,
-        "pos": None, "cooldown": 0.0, "signal_live": "Init 4H/1H/15m..."
-    }
+    "1. Ichimoku 3UT (SOL)":  {"coin": "SOL",  "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "2. Ichimoku 3UT (ETH)":  {"coin": "ETH",  "ut_sortie": "h4_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 4H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "3. Ichimoku 3UT (BTC)":  {"coin": "BTC",  "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "4. Ichimoku 3UT (HYPE)": {"coin": "HYPE", "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "5. Ichimoku 3UT (XRP)":  {"coin": "XRP",  "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "6. Ichimoku 3UT (SUI)":  {"coin": "SUI",  "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "7. Ichimoku 3UT (DOGE)": {"coin": "DOGE", "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "8. Ichimoku 3UT (AVAX)": {"coin": "AVAX", "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "9. Ichimoku 3UT (LINK)": {"coin": "LINK", "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "10. Ichimoku 3UT (LTC)": {"coin": "LTC",  "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."}
 }
 
 class DashboardHandler(http.server.BaseHTTPRequestHandler):
@@ -167,9 +159,9 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
         c_lat_glob = "#3fb950" if total_latent_ct >= 0 else "#f85149"
         lignes_html = "".join(f"<div style='padding:6px 0;border-bottom:1px solid #222;font-family:monospace;font-size:13px'>{l}</div>" for l in DERNIERS_LOGS)
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
-        <meta http-equiv='refresh' content='10'><title>Bot V7.3 — PnL Latent & Comparateur VM</title></head>
+        <meta http-equiv='refresh' content='10'><title>Bot V7.4 — Top 10 Hyperliquid & Arbitrage</title></head>
         <body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:15px;max-width:740px;margin:auto'>
-        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V7.3 (Render US vs VM Europe + Ichimoku 3UT Latent)</h2>
+        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V7.4 (Top 10 Hyperliquid Ichimoku + Arbitrage ETH/SOL)</h2>
         <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Mises 1200€ • Alchemy Eco Pool 500 • Simulation VM 0.15s/0.18s incluse • RPC Lag: {ETAT_WEB['rpc_lag']}</div>
 
         <div style='display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:15px'>
@@ -182,12 +174,12 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
             <div style='color:#58a6ff;font-size:16px;font-weight:bold'>{total_arb:+.2f}€ / <span style='color:#d2a8ff'>{total_vm:+.2f}€</span></div>
           </div>
           <div style='background:#161b22;padding:10px;border-radius:8px;border:1px solid #30363d'>
-            <div style='color:#8b949e;font-size:11px'>ICHIMOKU 3UT (FERMÉ / LATENT)</div>
+            <div style='color:#8b949e;font-size:11px'>ICHIMOKU TOP 10 (FERMÉ / LATENT)</div>
             <div style='color:#d2a8ff;font-size:16px;font-weight:bold'>{total_ct:+.2f}€ <span style='font-size:12px;color:{c_lat_glob}'>({total_latent_ct:+.2f}€)</span></div>
           </div>
         </div>
 
-        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📈 Ichimoku 3 UT Structurel (4H / 1H / 15m • Bougies clôturées + Chikou 26)</h3>
+        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📈 Ichimoku 3 UT Structurel — Top 10 Hyperliquid (4H / 1H / 15m)</h3>
         <table style='width:100%;border-collapse:collapse;background:#161b22;border-radius:8px;margin-bottom:15px;text-align:left'>
           <thead><tr style='color:#8b949e;font-size:11px;border-bottom:1px solid #30363d'>
             <th style='padding:8px 4px'>ACTIF</th><th style='padding:8px 4px'>GAIN / DD</th><th style='padding:8px 4px'>RÉSULTATS</th><th style='padding:8px 4px'>POSITION / LATENT LIVE</th>
@@ -342,9 +334,9 @@ if archive and archive.get("version_calibrage") == "vm_10k_v7_clean" and "bots_m
             if k in ALGOS_CT:
                 ALGOS_CT[k].update(v)
     DERNIERS_LOGS.extend(archive.get("logs", []))
-    ajouter_log("♻️ RESTAURATION V7.3 (PNL LATENT + POSITIONS EN COURS OK)")
+    ajouter_log("♻️ RESTAURATION V7.4 (TOP 10 HYPERLIQUID + POSITIONS EN COURS OK)")
 else:
-    ajouter_log("🚀 DÉMARRAGE V7.3 | PNL LATENT + COMPARATEUR VM OPTI")
+    ajouter_log("🚀 DÉMARRAGE V7.4 | TOP 10 HYPERLIQUID ICHIMOKU + ARBITRAGE")
 
 sauvegarder_stats_github(log_ok=True)
 
@@ -425,29 +417,36 @@ def check_ichimoku_structurel():
     try:
         now = time.time()
         now_s = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        do_scan = (now - LAST_ICHI_SCAN >= 45)
+        do_scan = (now - LAST_ICHI_SCAN >= 90)
         if do_scan:
             LAST_ICHI_SCAN = now
 
         for nom, algo in ALGOS_CT.items():
             coin = algo["coin"]
-            bid, ask = lire_bid_ask_hl(coin)
+            try:
+                bid, ask = lire_bid_ask_hl(coin)
+            except Exception:
+                continue
 
             if do_scan:
-                c4 = fetch_candles_hl(coin, "4h", 115)
-                c1 = fetch_candles_hl(coin, "1h", 115)
-                c15 = fetch_candles_hl(coin, "15m", 115)
-                if len(c4) < 108 or len(c1) < 108 or len(c15) < 108:
+                try:
+                    c4 = fetch_candles_hl(coin, "4h", 115)
+                    c1 = fetch_candles_hl(coin, "1h", 115)
+                    c15 = fetch_candles_hl(coin, "15m", 115)
+                    time.sleep(0.15)
+                    if len(c4) < 108 or len(c1) < 108 or len(c15) < 108:
+                        continue
+                    _, _, kj4, b4, r4, plats4 = analyser_ut_ichimoku(c4)
+                    _, _, kj1, b1, r1, plats1 = analyser_ut_ichimoku(c1)
+                    px15, _, kj15, b15, r15, _ = analyser_ut_ichimoku(c15)
+                    algo["kj_trail"] = kj4 if algo["ut_sortie"] == "h4_kj" else kj1
+                    algo["plats"] = sorted(set(plats4 + plats1))
+                    e4 = "🟢" if b4 else ("🔴" if r4 else "⚪")
+                    e1 = "🟢" if b1 else ("🔴" if r1 else "⚪")
+                    e15 = "🟢" if b15 else ("🔴" if r15 else "⚪")
+                    algo["signal_live"] = f"4H:{e4} 1H:{e1} 15m:{e15}"
+                except Exception:
                     continue
-                _, _, kj4, b4, r4, plats4 = analyser_ut_ichimoku(c4)
-                _, _, kj1, b1, r1, plats1 = analyser_ut_ichimoku(c1)
-                px15, _, kj15, b15, r15, _ = analyser_ut_ichimoku(c15)
-                algo["kj_trail"] = kj4 if algo["ut_sortie"] == "h4_kj" else kj1
-                algo["plats"] = sorted(set(plats4 + plats1))
-                e4 = "🟢" if b4 else ("🔴" if r4 else "⚪")
-                e1 = "🟢" if b1 else ("🔴" if r1 else "⚪")
-                e15 = "🟢" if b15 else ("🔴" if r15 else "⚪")
-                algo["signal_live"] = f"4H:{e4} 1H:{e1} 15m:{e15}"
             else:
                 b4 = r4 = b1 = r1 = b15 = r15 = False
                 px15 = kj15 = 0.0
@@ -512,14 +511,14 @@ def check_ichimoku_structurel():
                     cibles = [x for x in plats if x >= ask * 1.015]
                     tp1 = cibles[0] if cibles else ask * 1.035
                     algo["pos"] = {"sens": "LONG", "entree": ask, "sl": sl_s, "tp1": tp1, "tp1_pris": False, "pnl_partiel": 0.0}
-                    ajouter_log(f"[{now_s}] [{nom}] ⚡ ALIGNEMENT HAUSSIER 4H/1H/15m @ {ask:.2f}$ (TP1 Plat:{tp1:.2f}$)")
+                    ajouter_log(f"[{now_s}] [{nom}] ⚡ ALIGNEMENT HAUSSIER 4H/1H/15m @ {ask:.4f}$ (TP1 Plat:{tp1:.4f}$)")
                     sauvegarder_stats_github(log_ok=True)
                 elif r4 and r1 and r15 and (kj15 - px15) / kj15 <= 0.008:
                     sl_s = max(kj15 * 1.002, bid * 1.005)
                     cibles = [x for x in plats if x <= bid * 0.985]
                     tp1 = cibles[-1] if cibles else bid * 0.965
                     algo["pos"] = {"sens": "SHORT", "entree": bid, "sl": sl_s, "tp1": tp1, "tp1_pris": False, "pnl_partiel": 0.0}
-                    ajouter_log(f"[{now_s}] [{nom}] ⚡ ALIGNEMENT BAISSIER 4H/1H/15m @ {bid:.2f}$ (TP1 Plat:{tp1:.2f}$)")
+                    ajouter_log(f"[{now_s}] [{nom}] ⚡ ALIGNEMENT BAISSIER 4H/1H/15m @ {bid:.4f}$ (TP1 Plat:{tp1:.4f}$)")
                     sauvegarder_stats_github(log_ok=True)
     except Exception:
         pass
@@ -656,7 +655,7 @@ def check_actif(b):
             b["last_err_log"] = time.time()
             ajouter_log(f"⚠️ [{cfg['nom']}] {str(e)[:80]}")
 
-ajouter_log("=== DÉMARRAGE V7.3 | PNL LATENT + COMPARATEUR VM OPTI ===")
+ajouter_log("=== DÉMARRAGE V7.4 | TOP 10 HYPERLIQUID + ARBITRAGE ===")
 end_time = time.time() + (DUREE_MINUTES * 60)
 last_live = 0.0
 
