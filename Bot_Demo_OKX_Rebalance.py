@@ -382,16 +382,20 @@ def analyser_ut_ichimoku(candles):
     tk = (max(h[-9:]) + min(l[-9:])) / 2.0
     kj = (max(h[-26:]) + min(l[-26:])) / 2.0
 
+    # Nuage actuel projeté
     ssa_now = ((max(h[-35:-26]) + min(l[-35:-26])) / 2.0 + (max(h[-52:-26]) + min(l[-52:-26])) / 2.0) / 2.0
     ssb_now = (max(h[-78:-26]) + min(l[-78:-26])) / 2.0
     k_top, k_bot = max(ssa_now, ssb_now), min(ssa_now, ssb_now)
 
+    # Nuage + Kijun situés 26 bougies en arrière (environnement réel de la Lagging Span)
     ssa_26 = ((max(h[-61:-52]) + min(l[-61:-52])) / 2.0 + (max(h[-78:-52]) + min(l[-78:-52])) / 2.0) / 2.0
     ssb_26 = (max(h[-104:-52]) + min(l[-104:-52])) / 2.0
     k26_top, k26_bot = max(ssa_26, ssb_26), min(ssa_26, ssb_26)
+    kj_26 = (max(h[-52:-26]) + min(l[-52:-26])) / 2.0
 
-    chikou_bull = px_cloture > max(h[-27:-24]) and px_cloture > k26_top
-    chikou_bear = px_cloture < min(l[-27:-24]) and px_cloture < k26_bot
+    # Lagging Span libre des prix, du nuage passé ET de la Kijun passée (règle Karen Péloille)
+    chikou_bull = px_cloture > max(h[-27:-24]) and px_cloture > k26_top and px_cloture > kj_26
+    chikou_bear = px_cloture < min(l[-27:-24]) and px_cloture < k26_bot and px_cloture < kj_26
 
     bull = px_cloture > k_top and tk > kj and chikou_bull
     bear = px_cloture < k_bot and tk < kj and chikou_bear
@@ -432,6 +436,7 @@ def calculer_mise_2pct(entree, sl):
     levier = mise_plafonnee / max(cap_actuel, 1.0)
     return round(mise_plafonnee, 2), levier
 
+
 def check_ichimoku_structurel():
     global LAST_ICHI_SCAN
     try:
@@ -449,6 +454,7 @@ def check_ichimoku_structurel():
                 continue
 
             px_cloture_ut = 0.0
+            plats4 = []
             if do_scan:
                 try:
                     c4 = fetch_candles_hl(coin, "4h", 115)
@@ -490,7 +496,6 @@ def check_ichimoku_structurel():
                             p["sl"] = p["entree"] * 1.0008
                             ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 50% sur Plat SSB + Break-Even activé !")
                             sauvegarder_stats_github(log_ok=True)
-                        # Sortie sur Kijun UNIQUEMENT en clôture officielle de bougie 1H/4H
                         if do_scan and kj_t > 0 and px_cloture_ut > 0 and px_cloture_ut < kj_t:
                             pnl_rest = (bid - p["entree"]) / p["entree"]
                             poids = 0.5 if p["tp1_pris"] else 1.0
@@ -511,7 +516,6 @@ def check_ichimoku_structurel():
                             p["sl"] = p["entree"] * 0.9992
                             ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 50% sur Plat SSB + Break-Even activé !")
                             sauvegarder_stats_github(log_ok=True)
-                        # Sortie sur Kijun UNIQUEMENT en clôture officielle de bougie 1H/4H
                         if do_scan and kj_t > 0 and px_cloture_ut > 0 and px_cloture_ut > kj_t:
                             pnl_rest = (p["entree"] - ask) / p["entree"]
                             poids = 0.5 if p["tp1_pris"] else 1.0
@@ -532,7 +536,9 @@ def check_ichimoku_structurel():
             if do_scan and now >= algo["cooldown"] and kj15 > 0:
                 plats = algo.get("plats", [])
                 if b4 and b1 and b15 and (px15 - kj15) / kj15 <= 0.008:
-                    sl_s = min(kj15 * 0.998, ask * 0.995)
+                    if any(ask < x < ask * 1.006 for x in plats4):
+                        continue
+                    sl_s = min(kj15 * 0.998, ask * 0.990)
                     mise_dyn, lev_dyn = calculer_mise_2pct(ask, sl_s)
                     if mise_dyn < 200.0:
                         continue
@@ -542,7 +548,9 @@ def check_ichimoku_structurel():
                     ajouter_log(f"[{now_s}] [{nom}] ⚡ LONG 4H/1H/15m @ {ask:.4f}$ | Mise:{mise_dyn:.0f}€ (Lev {lev_dyn:.2f}x, Risque 2%) | TP1:{tp1:.4f}$")
                     sauvegarder_stats_github(log_ok=True)
                 elif r4 and r1 and r15 and (kj15 - px15) / kj15 <= 0.008:
-                    sl_s = max(kj15 * 1.002, bid * 1.005)
+                    if any(bid * 0.994 < x < bid for x in plats4):
+                        continue
+                    sl_s = max(kj15 * 1.002, bid * 1.010)
                     mise_dyn, lev_dyn = calculer_mise_2pct(bid, sl_s)
                     if mise_dyn < 200.0:
                         continue
