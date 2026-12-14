@@ -448,6 +448,7 @@ def check_ichimoku_structurel():
             except Exception:
                 continue
 
+            px_cloture_ut = 0.0
             if do_scan:
                 try:
                     c4 = fetch_candles_hl(coin, "4h", 115)
@@ -456,10 +457,11 @@ def check_ichimoku_structurel():
                     time.sleep(0.15)
                     if len(c4) < 108 or len(c1) < 108 or len(c15) < 108:
                         continue
-                    _, _, kj4, b4, r4, plats4 = analyser_ut_ichimoku(c4)
-                    _, _, kj1, b1, r1, plats1 = analyser_ut_ichimoku(c1)
+                    px4, _, kj4, b4, r4, plats4 = analyser_ut_ichimoku(c4)
+                    px1, _, kj1, b1, r1, plats1 = analyser_ut_ichimoku(c1)
                     px15, _, kj15, b15, r15, _ = analyser_ut_ichimoku(c15)
                     algo["kj_trail"] = kj4 if algo["ut_sortie"] == "h4_kj" else kj1
+                    px_cloture_ut = px4 if algo["ut_sortie"] == "h4_kj" else px1
                     algo["plats"] = sorted(set(plats4 + plats1))
                     e4 = "🟢" if b4 else ("🔴" if r4 else "⚪")
                     e1 = "🟢" if b1 else ("🔴" if r1 else "⚪")
@@ -488,7 +490,8 @@ def check_ichimoku_structurel():
                             p["sl"] = p["entree"] * 1.0008
                             ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 50% sur Plat SSB + Break-Even activé !")
                             sauvegarder_stats_github(log_ok=True)
-                        if kj_t > 0 and bid < kj_t:
+                        # Sortie sur Kijun UNIQUEMENT en clôture officielle de bougie 1H/4H
+                        if do_scan and kj_t > 0 and px_cloture_ut > 0 and px_cloture_ut < kj_t:
                             pnl_rest = (bid - p["entree"]) / p["entree"]
                             poids = 0.5 if p["tp1_pris"] else 1.0
                             net = mise_p * (p["pnl_partiel"] + poids * (pnl_rest - 2 * FRAIS_HL_TAKER))
@@ -508,7 +511,8 @@ def check_ichimoku_structurel():
                             p["sl"] = p["entree"] * 0.9992
                             ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 50% sur Plat SSB + Break-Even activé !")
                             sauvegarder_stats_github(log_ok=True)
-                        if kj_t > 0 and ask > kj_t:
+                        # Sortie sur Kijun UNIQUEMENT en clôture officielle de bougie 1H/4H
+                        if do_scan and kj_t > 0 and px_cloture_ut > 0 and px_cloture_ut > kj_t:
                             pnl_rest = (p["entree"] - ask) / p["entree"]
                             poids = 0.5 if p["tp1_pris"] else 1.0
                             net = mise_p * (p["pnl_partiel"] + poids * (pnl_rest - 2 * FRAIS_HL_TAKER))
@@ -520,8 +524,8 @@ def check_ichimoku_structurel():
                 if algo["gain"] < algo["max_dd"]:
                     algo["max_dd"] = algo["gain"]
                 algo["wins" if net > 0 else "losses"] += 1
-                algo["cooldown"] = now + 300
-                ajouter_log(f"[{now_s}] [{nom}] {'✅ GAIN' if net>0 else '🛑 SORTIE'} ({net:+.2f}€) | Cumul: {algo['gain']:+.2f}€")
+                algo["cooldown"] = now + 3600
+                ajouter_log(f"[{now_s}] [{nom}] {'✅ GAIN' if net>0 else '🛑 SORTIE CLÔTURE KJ'} ({net:+.2f}€) | Cumul: {algo['gain']:+.2f}€")
                 sauvegarder_stats_github(log_ok=True)
                 continue
 
