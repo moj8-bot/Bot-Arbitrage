@@ -92,8 +92,8 @@ LAST_HL_MIDS = {}
 LAST_HL_T = 0.0
 CAPITAL_ICHI_INIT = 10000.0
 RISQUE_PCT_ICHI = 0.02
-LEVIER_MAX_ICHI = 1.0
-LEVIER_GLOBAL_MAX = 5.0
+LEVIER_MAX_ICHI = 0.7
+LEVIER_GLOBAL_MAX = 7.0
 
 ETAT_WEB = {
     "gain": 0.0, "trades": 0, "rebal": 0, "annules": 0, "rpc_lag": 0,
