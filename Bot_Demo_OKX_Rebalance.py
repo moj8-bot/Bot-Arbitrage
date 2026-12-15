@@ -149,10 +149,14 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
                 px_now = float(LAST_HL_MIDS.get(a["coin"], p["entree"]))
                 poids = 0.5 if p.get("tp1_pris") else 1.0
                 pnl_pct = ((px_now - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - px_now) / p["entree"])
-                pnl_lat = mise_p * (p.get("pnl_partiel", 0.0) + poids * (pnl_pct - 2 * FRAIS_HL_TAKER))
+                gain_tp1 = mise_p * p.get("pnl_partiel", 0.0)
+                gain_runner = mise_p * poids * (pnl_pct - 2 * FRAIS_HL_TAKER)
+                pnl_lat = gain_tp1 + gain_runner
                 total_latent_ct += pnl_lat
                 c_lat = "#3fb950" if pnl_lat >= 0 else "#f85149"
-                statut_pos = f"<span style='color:#f0883e;font-weight:bold'>{p['sens']} @ {p['entree']:.4f}$ ({mise_p:.0f}€ • {lev_p:.2f}x)</span><br><span style='color:{c_lat};font-weight:bold'>Latent: {pnl_lat:+.2f} € ({pnl_pct*100:+.2f}%)</span>"
+                badge_tp1 = f"<span style='color:#3fb950'>🎯 TP1: {gain_tp1:+.2f}€ • Runner: {gain_runner:+.2f}€</span>" if p.get("tp1_pris") else f"<span style='color:#8b949e'>Cible TP1: {p.get('tp1',0):.4f}$</span>"
+                statut_pos = f"<span style='color:#f0883e;font-weight:bold'>{p['sens']} @ {p['entree']:.4f}$ ({mise_p:.0f}€ • {lev_p:.2f}x)</span><br>{badge_tp1}<br><span style='color:{c_lat};font-weight:bold'>Total: {pnl_lat:+.2f} € ({pnl_pct*100:+.2f}%)</span>"
+
             else:
                 statut_pos = a["signal_live"]
             lignes_ct += f"""<tr style='border-bottom:1px solid #30363d'>
