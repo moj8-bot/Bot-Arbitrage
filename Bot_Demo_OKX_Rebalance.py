@@ -156,7 +156,6 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
                 c_lat = "#3fb950" if pnl_lat >= 0 else "#f85149"
                 badge_tp1 = f"<span style='color:#3fb950'>🎯 TP1: {gain_tp1:+.2f}€ • Runner: {gain_runner:+.2f}€</span>" if p.get("tp1_pris") else f"<span style='color:#8b949e'>Cible TP1: {p.get('tp1',0):.4f}$</span>"
                 statut_pos = f"<span style='color:#f0883e;font-weight:bold'>{p['sens']} @ {p['entree']:.4f}$ ({mise_p:.0f}€ • {lev_p:.2f}x)</span><br>{badge_tp1}<br><span style='color:{c_lat};font-weight:bold'>Total: {pnl_lat:+.2f} € ({pnl_pct*100:+.2f}%)</span>"
-
             else:
                 statut_pos = a["signal_live"]
             lignes_ct += f"""<tr style='border-bottom:1px solid #30363d'>
@@ -169,7 +168,12 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
         total_arb = sum(b["gain_arbitrage_pur"] for b in BOTS.values())
         total_vm = sum(b.get("vm_gain", 0.0) for b in BOTS.values())
         total_global = total_arb + total_ct
-        c_lat_glob = "#3fb950" if total_latent_ct >= 0 else "#f85149"
+        total_tp1_encours = sum(
+            a["pos"].get("mise", MISE_FIXE_TRADE) * a["pos"].get("pnl_partiel", 0.0)
+            for a in ALGOS_CT.values() if a["pos"] and a["pos"].get("tp1_pris")
+        )
+        total_runners_lat = total_latent_ct - total_tp1_encours
+        c_lat_glob = "#3fb950" if total_runners_lat >= 0 else "#f85149"
         lignes_html = "".join(f"<div style='padding:6px 0;border-bottom:1px solid #222;font-family:monospace;font-size:13px'>{l}</div>" for l in DERNIERS_LOGS)
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
         <meta http-equiv='refresh' content='10'><title>Bot V7.5 — Ichimoku 10k€ Risque 2% & Arbitrage</title></head>
@@ -187,12 +191,14 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
             <div style='color:#58a6ff;font-size:16px;font-weight:bold'>{total_arb:+.2f}€ / <span style='color:#d2a8ff'>{total_vm:+.2f}€</span></div>
           </div>
           <div style='background:#161b22;padding:10px;border-radius:8px;border:1px solid #30363d'>
-            <div style='color:#8b949e;font-size:11px'>ICHIMOKU 10k€ (FERMÉ / LAT)</div>
-            <div style='color:#d2a8ff;font-size:16px;font-weight:bold'>{total_ct:+.2f}€ <span style='font-size:12px;color:{c_lat_glob}'>({total_latent_ct:+.2f}€)</span></div>
+            <div style='color:#8b949e;font-size:11px'>ICHIMOKU 10k€</div>
+            <div style='color:#d2a8ff;font-size:14px;font-weight:bold'>Fermé : {total_ct:+.2f}€</div>
+            <div style='color:#3fb950;font-size:13px;font-weight:bold'>Sécurisé TP1 : {total_tp1_encours:+.2f}€</div>
+            <div style='color:{c_lat_glob};font-size:13px;font-weight:bold'>Latent : {total_runners_lat:+.2f}€</div>
           </div>
         </div>
 
-        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📈 Ichimoku 3 UT — Top 10 Hyperliquid (Risque 2% = {cap_ichi_actuel*0.02:.0f}€ • Plafond 1x/5x)</h3>
+        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📈 Ichimoku 3 UT — Top 10 Hyperliquid (Risque 2% = {cap_ichi_actuel*0.02:.0f}€ • Plafond 0.7x/7x)</h3>
         <table style='width:100%;border-collapse:collapse;background:#161b22;border-radius:8px;margin-bottom:15px;text-align:left'>
           <thead><tr style='color:#8b949e;font-size:11px;border-bottom:1px solid #30363d'>
             <th style='padding:8px 4px'>ACTIF</th><th style='padding:8px 4px'>GAIN / DD</th><th style='padding:8px 4px'>RÉSULTATS</th><th style='padding:8px 4px'>POSITION / LATENT LIVE</th>
@@ -386,18 +392,15 @@ def analyser_ut_ichimoku(candles):
     tk = (max(h[-9:]) + min(l[-9:])) / 2.0
     kj = (max(h[-26:]) + min(l[-26:])) / 2.0
 
-    # Nuage actuel projeté
     ssa_now = ((max(h[-35:-26]) + min(l[-35:-26])) / 2.0 + (max(h[-52:-26]) + min(l[-52:-26])) / 2.0) / 2.0
     ssb_now = (max(h[-78:-26]) + min(l[-78:-26])) / 2.0
     k_top, k_bot = max(ssa_now, ssb_now), min(ssa_now, ssb_now)
 
-    # Nuage + Kijun situés 26 bougies en arrière (environnement réel de la Lagging Span)
     ssa_26 = ((max(h[-61:-52]) + min(l[-61:-52])) / 2.0 + (max(h[-78:-52]) + min(l[-78:-52])) / 2.0) / 2.0
     ssb_26 = (max(h[-104:-52]) + min(l[-104:-52])) / 2.0
     k26_top, k26_bot = max(ssa_26, ssb_26), min(ssa_26, ssb_26)
     kj_26 = (max(h[-52:-26]) + min(l[-52:-26])) / 2.0
 
-    # Lagging Span libre des prix, du nuage passé ET de la Kijun passée (règle Karen Péloille)
     chikou_bull = px_cloture > max(h[-27:-24]) and px_cloture > k26_top and px_cloture > kj_26
     chikou_bear = px_cloture < min(l[-27:-24]) and px_cloture < k26_bot and px_cloture < kj_26
 
@@ -439,7 +442,6 @@ def calculer_mise_2pct(entree, sl):
     mise_plafonnee = min(mise_ideale, cap_actuel * LEVIER_MAX_ICHI, marge_restante)
     levier = mise_plafonnee / max(cap_actuel, 1.0)
     return round(mise_plafonnee, 2), levier
-
 
 def check_ichimoku_structurel():
     global LAST_ICHI_SCAN
