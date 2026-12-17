@@ -172,15 +172,17 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
             a["pos"].get("mise", MISE_FIXE_TRADE) * a["pos"].get("pnl_partiel", 0.0)
             for a in ALGOS_CT.values() if a["pos"] and a["pos"].get("tp1_pris")
         )
-        total_runners_lat = total_latent_ct - total_tp1_encours
+        total_w_ct = sum(a["wins"] for a in ALGOS_CT.values())
+        total_l_ct = sum(a["losses"] for a in ALGOS_CT.values())
+        tot_tr_ct = total_w_ct + total_l_ct
+        wr_ct = (total_w_ct / tot_tr_ct * 100.0) if tot_tr_ct > 0 else 0.0
         c_lat_glob = "#3fb950" if total_runners_lat >= 0 else "#f85149"
         lignes_html = "".join(f"<div style='padding:6px 0;border-bottom:1px solid #222;font-family:monospace;font-size:13px'>{l}</div>" for l in DERNIERS_LOGS)
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
         <meta http-equiv='refresh' content='10'><title>Bot V7.5 — Ichimoku 10k€ Risque 2% & Arbitrage</title></head>
         <body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:15px;max-width:740px;margin:auto'>
         <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V7.5 (Ichimoku 10k€ • Risque 2%/Trade + Arbitrage)</h2>
-        <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Capital Ichi: {cap_ichi_actuel:,.2f}€ • Risque 2%: {cap_ichi_actuel*0.02:.0f}€/trade • Expo ouverte: {expo_totale:,.0f}€ / {cap_ichi_actuel*LEVIER_GLOBAL_MAX:,.0f}€ max</div>
-
+        <div style='color:#d2a8ff;font-size:14px;font-weight:bold'>Fermé : {total_ct:+.2f}€ <span style='font-size:11px;color:#8b949e'>({total_w_ct}W/{total_l_ct}L • {wr_ct:.0f}%)</span></div>
         <div style='display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:15px'>
           <div style='background:#161b22;padding:10px;border-radius:8px;border:1px solid #30363d'>
             <div style='color:#8b949e;font-size:11px'>GAIN GLOBAL FERMÉ</div>
