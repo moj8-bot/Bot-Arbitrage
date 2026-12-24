@@ -39,6 +39,7 @@ def sauvegarder_stats_github(log_ok=False):
         payload = {
             "version_calibrage": "vm_10k_v7_clean",
             "etat": ETAT_WEB,
+            "lock_mois": LOCK_MOIS,
             "bots_multi": {
                 k: {
                     "okx_usdc": v["okx_usdc"], "okx_token": v["okx_token"],
@@ -55,13 +56,14 @@ def sauvegarder_stats_github(log_ok=False):
                 k: {
                     "gain": v["gain"], "wins": v["wins"], "losses": v["losses"],
                     "annules": v["annules"], "max_dd": v["max_dd"],
-                    "pos": v["pos"], "kj_trail": v.get("kj_trail", 0.0), "plats": v.get("plats", [])
+                    "pos": v["pos"], "kj_trail": v.get("kj_trail", 0.0),
+                    "plats": v.get("plats", []), "murs_maj": v.get("murs_maj", [])
                 } for k, v in ALGOS_CT.items()
             },
             "logs": DERNIERS_LOGS[:45]
         }
         b64 = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("utf-8")
-        body = {"message": "Sauvegarde auto v7.5 Risk 2pct 10k", "content": b64}
+        body = {"message": "Sauvegarde auto v8.0 Peloille 2TP + Lock 10pct", "content": b64}
         if GH_SHA:
             body["sha"] = GH_SHA
         r_put = requests.put(url, headers=gh_headers(), json=body, timeout=5)
@@ -95,6 +97,14 @@ RISQUE_PCT_ICHI = 0.02
 LEVIER_MAX_ICHI = 0.7
 LEVIER_GLOBAL_MAX = 7.0
 
+LOCK_MOIS = {
+    "mois": datetime.now().strftime("%Y-%m"),
+    "cap_debut": CAPITAL_ICHI_INIT,
+    "pic_pct": 0.0,
+    "plancher_pct": None,
+    "pause_mois": False
+}
+
 ETAT_WEB = {
     "gain": 0.0, "trades": 0, "rebal": 0, "annules": 0, "rpc_lag": 0,
     "jour_courant": datetime.now().strftime("%Y-%m-%d"),
@@ -103,16 +113,16 @@ ETAT_WEB = {
 
 BOTS = {}
 ALGOS_CT = {
-    "1. Ichimoku 3UT (SOL)":  {"coin": "SOL",  "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
-    "2. Ichimoku 3UT (ETH)":  {"coin": "ETH",  "ut_sortie": "h4_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 4H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
-    "3. Ichimoku 3UT (BTC)":  {"coin": "BTC",  "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
-    "4. Ichimoku 3UT (HYPE)": {"coin": "HYPE", "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
-    "5. Ichimoku 3UT (XRP)":  {"coin": "XRP",  "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
-    "6. Ichimoku 3UT (SUI)":  {"coin": "SUI",  "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
-    "7. Ichimoku 3UT (DOGE)": {"coin": "DOGE", "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
-    "8. Ichimoku 3UT (AVAX)": {"coin": "AVAX", "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
-    "9. Ichimoku 3UT (LINK)": {"coin": "LINK", "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
-    "10. Ichimoku 3UT (LTC)": {"coin": "LTC",  "ut_sortie": "h1_kj", "desc": "4H/1H/15m • Plat SSB + Kijun 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."}
+    "1. Ichimoku 3UT (SOL)":  {"coin": "SOL",  "ut_sortie": "h1_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "2. Ichimoku 3UT (ETH)":  {"coin": "ETH",  "ut_sortie": "h4_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 4H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "3. Ichimoku 3UT (BTC)":  {"coin": "BTC",  "ut_sortie": "h1_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "4. Ichimoku 3UT (HYPE)": {"coin": "HYPE", "ut_sortie": "h1_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "5. Ichimoku 3UT (XRP)":  {"coin": "XRP",  "ut_sortie": "h1_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "6. Ichimoku 3UT (SUI)":  {"coin": "SUI",  "ut_sortie": "h1_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "7. Ichimoku 3UT (DOGE)": {"coin": "DOGE", "ut_sortie": "h1_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "8. Ichimoku 3UT (AVAX)": {"coin": "AVAX", "ut_sortie": "h1_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "9. Ichimoku 3UT (LINK)": {"coin": "LINK", "ut_sortie": "h1_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "10. Ichimoku 3UT (LTC)": {"coin": "LTC",  "ut_sortie": "h1_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "annules": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."}
 }
 
 
@@ -147,17 +157,22 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
                 mise_p = p.get("mise", MISE_FIXE_TRADE)
                 lev_p = mise_p / max(cap_ichi_actuel, 1.0)
                 px_now = float(LAST_HL_MIDS.get(a["coin"], p["entree"]))
-                poids = 0.5 if p.get("tp1_pris") else 1.0
+                poids = 0.25 if p.get("tp2_pris") else (0.50 if p.get("tp1_pris") else 1.0)
                 pnl_pct = ((px_now - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - px_now) / p["entree"])
-                gain_tp1 = mise_p * p.get("pnl_partiel", 0.0)
+                gain_secu = mise_p * p.get("pnl_partiel", 0.0)
                 gain_runner = mise_p * poids * (pnl_pct - 2 * FRAIS_HL_TAKER)
-                pnl_lat = gain_tp1 + gain_runner
+                pnl_lat = gain_secu + gain_runner
                 total_latent_ct += pnl_lat
                 c_lat = "#3fb950" if pnl_lat >= 0 else "#f85149"
-                badge_tp1 = f"<span style='color:#3fb950'>🎯 TP1: {gain_tp1:+.2f}€ • Runner: {gain_runner:+.2f}€</span>" if p.get("tp1_pris") else f"<span style='color:#8b949e'>Cible TP1: {p.get('tp1',0):.4f}$</span>"
-                statut_pos = f"<span style='color:#f0883e;font-weight:bold'>{p['sens']} @ {p['entree']:.4f}$ ({mise_p:.0f}€ • {lev_p:.2f}x)</span><br>{badge_tp1}<br><span style='color:{c_lat};font-weight:bold'>Total: {pnl_lat:+.2f} € ({pnl_pct*100:+.2f}%)</span>"
+                if p.get("tp2_pris"):
+                    badge_tp = f"<span style='color:#3fb950'>🎯 TP1+TP2: {gain_secu:+.2f}€ • Runner(25%): {gain_runner:+.2f}€</span>"
+                elif p.get("tp1_pris"):
+                    badge_tp = f"<span style='color:#3fb950'>🎯 TP1: {gain_secu:+.2f}€ (TP2: {p.get('tp2',0):.4f}$) • Run: {gain_runner:+.2f}€</span>"
+                else:
+                    badge_tp = f"<span style='color:#8b949e'>TP1: {p.get('tp1',0):.4f}$ • TP2: {p.get('tp2',0):.4f}$</span>"
+                statut_pos = f"<span style='color:#f0883e;font-weight:bold'>{p['sens']} @ {p['entree']:.4f}$ ({mise_p:.0f}€ • {lev_p:.2f}x)</span><br>{badge_tp}<br><span style='color:{c_lat};font-weight:bold'>Total: {pnl_lat:+.2f} € ({pnl_pct*100:+.2f}%)</span>"
             else:
-                statut_pos = a["signal_live"]
+                statut_pos = "⏸️ Pause objectif mois" if LOCK_MOIS.get("pause_mois") else a["signal_live"]
             lignes_ct += f"""<tr style='border-bottom:1px solid #30363d'>
               <td style='padding:8px 4px;font-weight:bold'>{nom}<br><span style='color:#8b949e;font-size:11px;font-weight:normal'>{a['desc']}</span></td>
               <td style='padding:8px 4px;color:{c_g};font-weight:bold'>{a['gain']:+.2f} €<br><span style='color:#f85149;font-size:11px'>DD {a['max_dd']:.2f}€</span></td>
@@ -165,25 +180,38 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
               <td style='padding:8px 4px;color:#58a6ff;font-size:11px'>{statut_pos}</td>
             </tr>"""
 
+
         total_arb = sum(b["gain_arbitrage_pur"] for b in BOTS.values())
         total_vm = sum(b.get("vm_gain", 0.0) for b in BOTS.values())
         total_global = total_arb + total_ct
-        total_tp1_encours = sum(
+        total_tp_encours = sum(
             a["pos"].get("mise", MISE_FIXE_TRADE) * a["pos"].get("pnl_partiel", 0.0)
             for a in ALGOS_CT.values() if a["pos"] and a["pos"].get("tp1_pris")
         )
-        total_runners_lat = total_latent_ct - total_tp1_encours
+        total_runners_lat = total_latent_ct - total_tp_encours
         total_w_ct = sum(a["wins"] for a in ALGOS_CT.values())
         total_l_ct = sum(a["losses"] for a in ALGOS_CT.values())
         tot_tr_ct = total_w_ct + total_l_ct
         wr_ct = (total_w_ct / tot_tr_ct * 100.0) if tot_tr_ct > 0 else 0.0
         c_lat_glob = "#3fb950" if total_runners_lat >= 0 else "#f85149"
+
+        cap_deb = max(LOCK_MOIS.get("cap_debut", CAPITAL_ICHI_INIT), 1.0)
+        eq_live = cap_ichi_actuel + total_latent_ct
+        perf_mois_pct = ((eq_live - cap_deb) / cap_deb) * 100.0
+        if LOCK_MOIS.get("pause_mois"):
+            bandeau_mois = f"<div style='background:#1f3a2e;border:1px solid #3fb950;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:12px;color:#3fb950;font-weight:bold'>🏆 OBJECTIF MENSUEL +10% VALIDÉ ({perf_mois_pct:+.2f}%) — Robot en pause sécurisée jusqu'au 1er du mois suivant !</div>"
+        elif LOCK_MOIS.get("plancher_pct") is not None:
+            bandeau_mois = f"<div style='background:#1c2536;border:1px solid #58a6ff;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:12px;color:#58a6ff;font-weight:bold'>🔒 VERROU SUIVEUR ACTIF : Perf mois {perf_mois_pct:+.2f}% • Plancher garanti à +{LOCK_MOIS['plancher_pct']:.2f}% (Pic +{LOCK_MOIS['pic_pct']:.2f}%)</div>"
+        else:
+            bandeau_mois = f"<div style='background:#161b22;border:1px solid #30363d;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:12px;color:#8b949e'>📅 Objectif Mensuel ({LOCK_MOIS.get('mois','')}) : <strong style='color:#e6edf3'>{perf_mois_pct:+.2f}%</strong> (Activation verrou suiveur à +11.0% -> plancher +10.0%)</div>"
+
         lignes_html = "".join(f"<div style='padding:6px 0;border-bottom:1px solid #222;font-family:monospace;font-size:13px'>{l}</div>" for l in DERNIERS_LOGS)
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
-        <meta http-equiv='refresh' content='10'><title>Bot V7.5 — Ichimoku 10k€ Risque 2% & Arbitrage</title></head>
+        <meta http-equiv='refresh' content='10'><title>Bot V8.0 — Karen Péloille 2TP + Lock 10%</title></head>
         <body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:15px;max-width:740px;margin:auto'>
-        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V7.5 (Ichimoku 10k€ • Risque 2%/Trade + Arbitrage)</h2>
-        <div style='color:#8b949e;font-size:12px;margin-bottom:15px'>Capital Ichi: {cap_ichi_actuel:,.2f}€ • Risque 2%: {cap_ichi_actuel*0.02:.0f}€/trade • Expo ouverte: {expo_totale:,.0f}€ / {cap_ichi_actuel*LEVIER_GLOBAL_MAX:,.0f}€ max</div>
+        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V8.0 (Karen Péloille 2TP • SSB 1H/4H/1D/1W + Arbitrage)</h2>
+        <div style='color:#8b949e;font-size:12px;margin-bottom:10px'>Capital Ichi: {cap_ichi_actuel:,.2f}€ • Risque 2%: {cap_ichi_actuel*0.02:.0f}€/trade • Expo ouverte: {expo_totale:,.0f}€ / {cap_ichi_actuel*LEVIER_GLOBAL_MAX:,.0f}€ max</div>
+        {bandeau_mois}
 
         <div style='display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:15px'>
           <div style='background:#161b22;padding:10px;border-radius:8px;border:1px solid #30363d'>
@@ -197,12 +225,12 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
           <div style='background:#161b22;padding:10px;border-radius:8px;border:1px solid #30363d'>
             <div style='color:#8b949e;font-size:11px'>ICHIMOKU 10k€</div>
             <div style='color:#d2a8ff;font-size:14px;font-weight:bold'>Fermé : {total_ct:+.2f}€ <span style='font-size:11px;color:#8b949e'>({total_w_ct}W/{total_l_ct}L • {wr_ct:.0f}%)</span></div>
-            <div style='color:#3fb950;font-size:13px;font-weight:bold'>Sécurisé TP1 : {total_tp1_encours:+.2f}€</div>
+            <div style='color:#3fb950;font-size:13px;font-weight:bold'>Sécurisé TP : {total_tp_encours:+.2f}€</div>
             <div style='color:{c_lat_glob};font-size:13px;font-weight:bold'>Latent : {total_runners_lat:+.2f}€</div>
           </div>
         </div>
 
-        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📈 Ichimoku 3 UT — Top 10 Hyperliquid (Risque 2% = {cap_ichi_actuel*0.02:.0f}€ • Plafond 0.7x/7x)</h3>
+        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📈 Ichimoku Karen Péloille (50% TP1 • 25% TP2 • 25% Kijun | Plafond 0.7x/7x)</h3>
         <table style='width:100%;border-collapse:collapse;background:#161b22;border-radius:8px;margin-bottom:15px;text-align:left'>
           <thead><tr style='color:#8b949e;font-size:11px;border-bottom:1px solid #30363d'>
             <th style='padding:8px 4px'>ACTIF</th><th style='padding:8px 4px'>GAIN / DD</th><th style='padding:8px 4px'>RÉSULTATS</th><th style='padding:8px 4px'>POSITION / LATENT LIVE</th>
@@ -232,7 +260,7 @@ ALCHEMY_URL = os.environ.get("ALCHEMY_MAINNET", "").strip()
 WALLET_TEST_ADDR = "0xF9C78D9a367B444422868101A60B7fBA12f2c144"
 WALLET_TEST_PRIV = "7cc45b8f9ccb447b79b2a2eb240436244bfebe3c82f24c960f68577f4e6799d6"
 
-DUREE_MINUTES = 10080
+DUREE_MINUTES = 525600
 POCHE_INIT = 2500.0
 MISE_FIXE_TRADE = 1200.0
 FRAIS_OKX_TAKER = 0.0010
@@ -356,10 +384,16 @@ if archive and archive.get("version_calibrage") == "vm_10k_v7_clean" and "bots_m
         for k, v in archive["algos_ct"].items():
             if k in ALGOS_CT:
                 ALGOS_CT[k].update(v)
+    cap_rest = CAPITAL_ICHI_INIT + sum(a["gain"] for a in ALGOS_CT.values())
+    if "lock_mois" in archive and archive["lock_mois"].get("mois") == datetime.now().strftime("%Y-%m"):
+        LOCK_MOIS.update(archive["lock_mois"])
+    else:
+        LOCK_MOIS["mois"] = datetime.now().strftime("%Y-%m")
+        LOCK_MOIS["cap_debut"] = cap_rest
     DERNIERS_LOGS.extend(archive.get("logs", []))
-    ajouter_log("♻️ RESTAURATION V7.5 (ICHIMOKU 10K€ • RISQUE 2% ACTIF)")
+    ajouter_log("♻️ RESTAURATION V8.0 (PÉLOILLE 2TP + SSB DAILY/WEEKLY + LOCK 10%)")
 else:
-    ajouter_log("🚀 DÉMARRAGE V7.5 | ICHIMOKU 10K€ RISQUE 2% + ARBITRAGE")
+    ajouter_log("🚀 DÉMARRAGE V8.0 | PÉLOILLE 2TP + SSB DAILY/WEEKLY + LOCK 10%")
 
 sauvegarder_stats_github(log_ok=True)
 
@@ -387,8 +421,10 @@ def verifier_rebalance(b, p_act):
 
 
 LAST_ICHI_SCAN = 0.0
+LAST_DW_SCAN = 0.0
+CACHE_DW_MURS = {}
 
-def analyser_ut_ichimoku(candles):
+def analyser_ut_ichimoku(candles, inclure_ssb=True):
     h = [float(c["h"]) for c in candles[:-1]]
     l = [float(c["l"]) for c in candles[:-1]]
     c = [float(c["c"]) for c in candles[:-1]]
@@ -412,15 +448,21 @@ def analyser_ut_ichimoku(candles):
     bear = px_cloture < k_bot and tk < kj and chikou_bear
 
     plats = []
-    for idx in range(len(h) - 30, len(h)):
+    debut_scan = max(55, len(h) - 35)
+    for idx in range(debut_scan, len(h)):
         kj_i = (max(h[idx-25:idx+1]) + min(l[idx-25:idx+1])) / 2.0
         kj_prev = (max(h[idx-28:idx-2]) + min(l[idx-28:idx-2])) / 2.0
         if abs(kj_i - kj_prev) < 1e-8:
             plats.append(kj_i)
-    return px_cloture, tk, kj, bull, bear, plats
+        if inclure_ssb:
+            ssb_fut = (max(h[idx-51:idx+1]) + min(l[idx-51:idx+1])) / 2.0
+            ssb_fut_prev = (max(h[idx-54:idx-2]) + min(l[idx-54:idx-2])) / 2.0
+            if abs(ssb_fut - ssb_fut_prev) < 1e-8:
+                plats.append(ssb_fut)
+    return px_cloture, tk, kj, bull, bear, sorted(set(plats))
 
 def fetch_candles_hl(coin, interval, nb=115):
-    ms_map = {"15m": 900000, "1h": 3600000, "4h": 14400000}
+    ms_map = {"15m": 900000, "1h": 3600000, "4h": 14400000, "1d": 86400000, "1w": 604800000}
     end_ms = int(time.time() * 1000)
     start_ms = end_ms - (nb * ms_map[interval])
     return requests.post(f"https://{HL_HOST}/info", json={
@@ -447,14 +489,78 @@ def calculer_mise_2pct(entree, sl):
     levier = mise_plafonnee / max(cap_actuel, 1.0)
     return round(mise_plafonnee, 2), levier
 
+def gerer_verrou_mensuel(now_s):
+    mois_now = datetime.now().strftime("%Y-%m")
+    cap_ferme = CAPITAL_ICHI_INIT + sum(a["gain"] for a in ALGOS_CT.values())
+    if LOCK_MOIS.get("mois") != mois_now:
+        LOCK_MOIS["mois"] = mois_now
+        LOCK_MOIS["cap_debut"] = cap_ferme
+        LOCK_MOIS["pic_pct"] = 0.0
+        LOCK_MOIS["plancher_pct"] = None
+        LOCK_MOIS["pause_mois"] = False
+        ajouter_log(f"[{now_s}] 📅 NOUVEAU MOIS ({mois_now}) — Capital de référence : {cap_ferme:,.2f}€")
+        sauvegarder_stats_github(log_ok=True)
+        return
+
+    if LOCK_MOIS.get("pause_mois"):
+        return
+
+    latent_tot = 0.0
+    for a in ALGOS_CT.values():
+        if a["pos"]:
+            p = a["pos"]
+            mise_p = p.get("mise", MISE_FIXE_TRADE)
+            px_now = float(LAST_HL_MIDS.get(a["coin"], p["entree"]))
+            poids = 0.25 if p.get("tp2_pris") else (0.50 if p.get("tp1_pris") else 1.0)
+            pnl_pct = ((px_now - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - px_now) / p["entree"])
+            latent_tot += mise_p * (p.get("pnl_partiel", 0.0) + poids * (pnl_pct - 2 * FRAIS_HL_TAKER))
+
+    cap_deb = max(LOCK_MOIS.get("cap_debut", CAPITAL_ICHI_INIT), 1.0)
+    perf_pct = ((cap_ferme + latent_tot - cap_deb) / cap_deb) * 100.0
+
+    if perf_pct >= 11.0:
+        if perf_pct > LOCK_MOIS.get("pic_pct", 0.0):
+            LOCK_MOIS["pic_pct"] = perf_pct
+            nouveau_plancher = max(10.0, perf_pct - 3.0)
+            if LOCK_MOIS.get("plancher_pct") is None or nouveau_plancher > LOCK_MOIS["plancher_pct"]:
+                LOCK_MOIS["plancher_pct"] = nouveau_plancher
+                ajouter_log(f"[{now_s}] 🔒 VERROU SUIVEUR MENSUEL : Pic +{perf_pct:.2f}% -> Plancher garanti +{nouveau_plancher:.2f}%")
+                sauvegarder_stats_github(log_ok=True)
+
+    plancher = LOCK_MOIS.get("plancher_pct")
+    if plancher is not None and perf_pct <= plancher:
+        for nom_a, a in ALGOS_CT.items():
+            if a["pos"]:
+                p = a["pos"]
+                mise_p = p.get("mise", MISE_FIXE_TRADE)
+                px_now = float(LAST_HL_MIDS.get(a["coin"], p["entree"]))
+                poids = 0.25 if p.get("tp2_pris") else (0.50 if p.get("tp1_pris") else 1.0)
+                pnl_pct = ((px_now - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - px_now) / p["entree"])
+                net = mise_p * (p.get("pnl_partiel", 0.0) + poids * (pnl_pct - 2 * FRAIS_HL_TAKER))
+                a["gain"] += net
+                a["wins" if net > 0 else "losses"] += 1
+                a["pos"] = None
+                ajouter_log(f"[{now_s}] [{nom_a}] 🔐 CLÔTURE VERROU +10% ({net:+.2f}€)")
+        LOCK_MOIS["pause_mois"] = True
+        ajouter_log(f"[{now_s}] 🏆 OBJECTIF MENSUEL +10% VALIDÉ (+{perf_pct:.2f}%) — Pause jusqu'au 1er du mois suivant !")
+        sauvegarder_stats_github(log_ok=True)
+
+
 def check_ichimoku_structurel():
-    global LAST_ICHI_SCAN
+    global LAST_ICHI_SCAN, LAST_DW_SCAN
     try:
         now = time.time()
         now_s = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        gerer_verrou_mensuel(now_s)
+        if LOCK_MOIS.get("pause_mois"):
+            return
+
         do_scan = (now - LAST_ICHI_SCAN >= 90)
+        do_dw = (now - LAST_DW_SCAN >= 14400)
         if do_scan:
             LAST_ICHI_SCAN = now
+        if do_dw:
+            LAST_DW_SCAN = now
 
         for nom, algo in ALGOS_CT.items():
             coin = algo["coin"]
@@ -463,8 +569,24 @@ def check_ichimoku_structurel():
             except Exception:
                 continue
 
+            if do_dw or coin not in CACHE_DW_MURS:
+                try:
+                    c1d = fetch_candles_hl(coin, "1d", 115)
+                    c1w = fetch_candles_hl(coin, "1w", 115)
+                    time.sleep(0.15)
+                    plats_dw = []
+                    if len(c1d) >= 108:
+                        _, _, _, _, _, p1d = analyser_ut_ichimoku(c1d, inclure_ssb=True)
+                        plats_dw.extend(p1d)
+                    if len(c1w) >= 108:
+                        _, _, _, _, _, p1w = analyser_ut_ichimoku(c1w, inclure_ssb=True)
+                        plats_dw.extend(p1w)
+                    CACHE_DW_MURS[coin] = sorted(set(plats_dw))
+                except Exception:
+                    CACHE_DW_MURS.setdefault(coin, [])
+
             px_cloture_ut = 0.0
-            plats4 = []
+            murs_majeurs = CACHE_DW_MURS.get(coin, [])
             if do_scan:
                 try:
                     c4 = fetch_candles_hl(coin, "4h", 115)
@@ -473,12 +595,14 @@ def check_ichimoku_structurel():
                     time.sleep(0.15)
                     if len(c4) < 108 or len(c1) < 108 or len(c15) < 108:
                         continue
-                    px4, _, kj4, b4, r4, plats4 = analyser_ut_ichimoku(c4)
-                    px1, _, kj1, b1, r1, plats1 = analyser_ut_ichimoku(c1)
-                    px15, _, kj15, b15, r15, _ = analyser_ut_ichimoku(c15)
+                    px4, _, kj4, b4, r4, plats4 = analyser_ut_ichimoku(c4, inclure_ssb=True)
+                    px1, _, kj1, b1, r1, plats1 = analyser_ut_ichimoku(c1, inclure_ssb=True)
+                    px15, _, kj15, b15, r15, _ = analyser_ut_ichimoku(c15, inclure_ssb=False)
                     algo["kj_trail"] = kj4 if algo["ut_sortie"] == "h4_kj" else kj1
                     px_cloture_ut = px4 if algo["ut_sortie"] == "h4_kj" else px1
-                    algo["plats"] = sorted(set(plats4 + plats1))
+                    murs_majeurs = sorted(set(plats4 + CACHE_DW_MURS.get(coin, [])))
+                    algo["murs_maj"] = murs_majeurs
+                    algo["plats"] = sorted(set(plats1 + murs_majeurs))
                     e4 = "🟢" if b4 else ("🔴" if r4 else "⚪")
                     e1 = "🟢" if b1 else ("🔴" if r1 else "⚪")
                     e15 = "🟢" if b15 else ("🔴" if r15 else "⚪")
@@ -493,43 +617,54 @@ def check_ichimoku_structurel():
                 p = algo["pos"]
                 mise_p = p.get("mise", MISE_FIXE_TRADE)
                 kj_t = algo.get("kj_trail", 0.0)
+                poids_rest = 0.25 if p.get("tp2_pris") else (0.50 if p.get("tp1_pris") else 1.0)
                 if p["sens"] == "LONG":
                     if bid <= p["sl"]:
                         pnl_rest = (p["sl"] - p["entree"]) / p["entree"]
-                        poids = 0.5 if p["tp1_pris"] else 1.0
-                        net = mise_p * (p["pnl_partiel"] + poids * (pnl_rest - 2 * FRAIS_HL_TAKER))
+                        net = mise_p * (p["pnl_partiel"] + poids_rest * (pnl_rest - 2 * FRAIS_HL_TAKER))
                         algo["pos"] = None
                     else:
                         if not p["tp1_pris"] and bid >= p["tp1"]:
                             p["tp1_pris"] = True
-                            p["pnl_partiel"] = 0.5 * (((p["tp1"] - p["entree"]) / p["entree"]) - 2 * FRAIS_HL_TAKER)
+                            p["pnl_partiel"] += 0.50 * (((p["tp1"] - p["entree"]) / p["entree"]) - 2 * FRAIS_HL_TAKER)
                             p["sl"] = p["entree"] * 1.0008
-                            ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 50% sur Plat SSB + Break-Even activé !")
+                            poids_rest = 0.50
+                            ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 (50%) sur Plat SSB/Kj + Break-Even activé !")
+                            sauvegarder_stats_github(log_ok=True)
+                        if p["tp1_pris"] and not p.get("tp2_pris") and p.get("tp2", 0) > p["tp1"] and bid >= p["tp2"]:
+                            p["tp2_pris"] = True
+                            p["pnl_partiel"] += 0.25 * (((p["tp2"] - p["entree"]) / p["entree"]) - 2 * FRAIS_HL_TAKER)
+                            poids_rest = 0.25
+                            ajouter_log(f"[{now_s}] [{nom}] 🏆 TP2 (25%) sur Mur Majeur 4H/Daily/Weekly !")
                             sauvegarder_stats_github(log_ok=True)
                         if do_scan and kj_t > 0 and px_cloture_ut > 0 and px_cloture_ut < kj_t:
                             pnl_rest = (bid - p["entree"]) / p["entree"]
-                            poids = 0.5 if p["tp1_pris"] else 1.0
-                            net = mise_p * (p["pnl_partiel"] + poids * (pnl_rest - 2 * FRAIS_HL_TAKER))
+                            net = mise_p * (p["pnl_partiel"] + poids_rest * (pnl_rest - 2 * FRAIS_HL_TAKER))
                             algo["pos"] = None
                         else:
                             continue
                 else:
                     if ask >= p["sl"]:
                         pnl_rest = (p["entree"] - p["sl"]) / p["entree"]
-                        poids = 0.5 if p["tp1_pris"] else 1.0
-                        net = mise_p * (p["pnl_partiel"] + poids * (pnl_rest - 2 * FRAIS_HL_TAKER))
+                        net = mise_p * (p["pnl_partiel"] + poids_rest * (pnl_rest - 2 * FRAIS_HL_TAKER))
                         algo["pos"] = None
                     else:
                         if not p["tp1_pris"] and ask <= p["tp1"]:
                             p["tp1_pris"] = True
-                            p["pnl_partiel"] = 0.5 * (((p["entree"] - p["tp1"]) / p["entree"]) - 2 * FRAIS_HL_TAKER)
+                            p["pnl_partiel"] += 0.50 * (((p["entree"] - p["tp1"]) / p["entree"]) - 2 * FRAIS_HL_TAKER)
                             p["sl"] = p["entree"] * 0.9992
-                            ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 50% sur Plat SSB + Break-Even activé !")
+                            poids_rest = 0.50
+                            ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 (50%) sur Plat SSB/Kj + Break-Even activé !")
+                            sauvegarder_stats_github(log_ok=True)
+                        if p["tp1_pris"] and not p.get("tp2_pris") and 0 < p.get("tp2", 0) < p["tp1"] and ask <= p["tp2"]:
+                            p["tp2_pris"] = True
+                            p["pnl_partiel"] += 0.25 * (((p["entree"] - p["tp2"]) / p["entree"]) - 2 * FRAIS_HL_TAKER)
+                            poids_rest = 0.25
+                            ajouter_log(f"[{now_s}] [{nom}] 🏆 TP2 (25%) sur Mur Majeur 4H/Daily/Weekly !")
                             sauvegarder_stats_github(log_ok=True)
                         if do_scan and kj_t > 0 and px_cloture_ut > 0 and px_cloture_ut > kj_t:
                             pnl_rest = (p["entree"] - ask) / p["entree"]
-                            poids = 0.5 if p["tp1_pris"] else 1.0
-                            net = mise_p * (p["pnl_partiel"] + poids * (pnl_rest - 2 * FRAIS_HL_TAKER))
+                            net = mise_p * (p["pnl_partiel"] + poids_rest * (pnl_rest - 2 * FRAIS_HL_TAKER))
                             algo["pos"] = None
                         else:
                             continue
@@ -545,29 +680,34 @@ def check_ichimoku_structurel():
 
             if do_scan and now >= algo["cooldown"] and kj15 > 0:
                 plats = algo.get("plats", [])
+                murs_b = algo.get("murs_maj", [])
                 if b4 and b1 and b15 and (px15 - kj15) / kj15 <= 0.008:
-                    if any(ask < x < ask * 1.006 for x in plats4):
+                    if any(ask < x < ask * 1.006 for x in murs_b):
                         continue
                     sl_s = min(kj15 * 0.998, ask * 0.990)
                     mise_dyn, lev_dyn = calculer_mise_2pct(ask, sl_s)
                     if mise_dyn < 200.0:
                         continue
-                    cibles = [x for x in plats if x >= ask * 1.015]
-                    tp1 = cibles[0] if cibles else ask * 1.035
-                    algo["pos"] = {"sens": "LONG", "entree": ask, "sl": sl_s, "tp1": tp1, "tp1_pris": False, "pnl_partiel": 0.0, "mise": mise_dyn}
-                    ajouter_log(f"[{now_s}] [{nom}] ⚡ LONG 4H/1H/15m @ {ask:.4f}$ | Mise:{mise_dyn:.0f}€ (Lev {lev_dyn:.2f}x, Risque 2%) | TP1:{tp1:.4f}$")
+                    cibles1 = [x for x in plats if x >= ask * 1.015]
+                    tp1 = cibles1[0] if cibles1 else ask * 1.035
+                    cibles2 = [x for x in murs_b if x >= max(tp1 * 1.012, ask * 1.035)]
+                    tp2 = cibles2[0] if cibles2 else ask * 1.065
+                    algo["pos"] = {"sens": "LONG", "entree": ask, "sl": sl_s, "tp1": tp1, "tp2": tp2, "tp1_pris": False, "tp2_pris": False, "pnl_partiel": 0.0, "mise": mise_dyn}
+                    ajouter_log(f"[{now_s}] [{nom}] ⚡ LONG Péloille @ {ask:.4f}$ | Mise:{mise_dyn:.0f}€ ({lev_dyn:.2f}x) | TP1:{tp1:.4f}$ | TP2:{tp2:.4f}$")
                     sauvegarder_stats_github(log_ok=True)
                 elif r4 and r1 and r15 and (kj15 - px15) / kj15 <= 0.008:
-                    if any(bid * 0.994 < x < bid for x in plats4):
+                    if any(bid * 0.994 < x < bid for x in murs_b):
                         continue
                     sl_s = max(kj15 * 1.002, bid * 1.010)
                     mise_dyn, lev_dyn = calculer_mise_2pct(bid, sl_s)
                     if mise_dyn < 200.0:
                         continue
-                    cibles = [x for x in plats if x <= bid * 0.985]
-                    tp1 = cibles[-1] if cibles else bid * 0.965
-                    algo["pos"] = {"sens": "SHORT", "entree": bid, "sl": sl_s, "tp1": tp1, "tp1_pris": False, "pnl_partiel": 0.0, "mise": mise_dyn}
-                    ajouter_log(f"[{now_s}] [{nom}] ⚡ SHORT 4H/1H/15m @ {bid:.4f}$ | Mise:{mise_dyn:.0f}€ (Lev {lev_dyn:.2f}x, Risque 2%) | TP1:{tp1:.4f}$")
+                    cibles1 = [x for x in plats if x <= bid * 0.985]
+                    tp1 = cibles1[-1] if cibles1 else bid * 0.965
+                    cibles2 = [x for x in murs_b if x <= min(tp1 * 0.988, bid * 0.965)]
+                    tp2 = cibles2[-1] if cibles2 else bid * 0.935
+                    algo["pos"] = {"sens": "SHORT", "entree": bid, "sl": sl_s, "tp1": tp1, "tp2": tp2, "tp1_pris": False, "tp2_pris": False, "pnl_partiel": 0.0, "mise": mise_dyn}
+                    ajouter_log(f"[{now_s}] [{nom}] ⚡ SHORT Péloille @ {bid:.4f}$ | Mise:{mise_dyn:.0f}€ ({lev_dyn:.2f}x) | TP1:{tp1:.4f}$ | TP2:{tp2:.4f}$")
                     sauvegarder_stats_github(log_ok=True)
     except Exception:
         pass
@@ -597,140 +737,6 @@ def check_actif(b):
         seuil_v = cfg["s_skew"] if ratio_dex > 0.65 else cfg["s_base"]
 
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        action = None
-        tx_id = "-"
-        lat_vm = 0.15 if cfg["reseau"] == "Base" else 0.18
-
-        if can_a:
-            qty_recue_dex = quote_achat_dex(cfg, MISE_FIXE_TRADE, check_fresh=False)
-            p_achat_dex_net = MISE_FIXE_TRADE / qty_recue_dex
-            spread_a = (bid_okx - p_achat_dex_net) / p_achat_dex_net
-            sp_a_pct = spread_a * 100.0
-            if sp_a_pct > 0:
-                if sp_a_pct > b["max_a"]:
-                    b["max_a"] = sp_a_pct
-                b["sum_pos"] += sp_a_pct
-                b["cnt_pos"] += 1
-
-            if spread_a > seuil_a:
-                b["pause_jusqua"] = time.time() + COOLDOWN_SECONDES
-                time.sleep(lat_vm)
-                bid_vm, _ = lire_carnet_okx(cfg["inst"])
-                qty_vm = quote_achat_dex(cfg, MISE_FIXE_TRADE, check_fresh=False)
-                net_vm = qty_vm * bid_vm * (1.0 - FRAIS_OKX_TAKER) - MISE_FIXE_TRADE - cfg["gas"]
-                if net_vm > 0:
-                    b["vm_gain"] = b.get("vm_gain", 0.0) + net_vm
-                    b["vm_wins"] = b.get("vm_wins", 0) + 1
-                else:
-                    b["vm_annules"] = b.get("vm_annules", 0) + 1
-                    b["vm_gain"] = b.get("vm_gain", 0.0) - cfg["fail_gas"]
-
-                time.sleep(max(0.01, cfg["latence"] - lat_vm))
-                bid_okx_2, _ = lire_carnet_okx(cfg["inst"])
-                qty_recue_2 = quote_achat_dex(cfg, MISE_FIXE_TRADE, check_fresh=True)
-                gain_okx = qty_recue_2 * bid_okx_2 * (1.0 - FRAIS_OKX_TAKER)
-                profit_net = gain_okx - MISE_FIXE_TRADE - cfg["gas"]
-                if profit_net > 0:
-                    tx_id = executer_tx_sepolia()
-                    b["dex_usdc"] -= (MISE_FIXE_TRADE + cfg["gas"])
-                    b["dex_token"] += qty_recue_2
-                    b["okx_token"] -= qty_recue_2
-                    b["okx_usdc"] += gain_okx
-                    b["trades_ok"] += 1
-                    b["gain_arbitrage_pur"] += profit_net
-                    b["gain_depuis_rebalance"] += profit_net
-                    action = f"✅ GAGNÉ ACHAT (+{profit_net:.2f} € | VM:{net_vm:+.2f}€)"
-                else:
-                    b["annules_quoter"] += 1
-                    if cfg["fail_gas"] > 0:
-                        b["dex_usdc"] -= cfg["fail_gas"]
-                        b["gain_arbitrage_pur"] -= cfg["fail_gas"]
-                    action = f"🛡️ ANNULÉ Render (VM opti: {net_vm:+.2f}€)"
-
-        if not action and can_v:
-            qty_est_v = MISE_FIXE_TRADE / ask_okx
-            usdc_recu_dex = quote_vente_dex(cfg, qty_est_v, check_fresh=False)
-            p_vente_dex_net = usdc_recu_dex / qty_est_v
-            spread_v = (p_vente_dex_net - ask_okx) / ask_okx
-            sp_v_pct = spread_v * 100.0
-            if sp_v_pct > 0:
-                if sp_v_pct > b["max_v"]:
-                    b["max_v"] = sp_v_pct
-                b["sum_pos"] += sp_v_pct
-                b["cnt_pos"] += 1
-
-            if spread_v > seuil_v:
-                b["pause_jusqua"] = time.time() + COOLDOWN_SECONDES
-                time.sleep(lat_vm)
-                _, ask_vm = lire_carnet_okx(cfg["inst"])
-                qty_vm_v = MISE_FIXE_TRADE / ask_vm
-                usdc_vm = quote_vente_dex(cfg, qty_vm_v, check_fresh=False)
-                net_vm = usdc_vm - MISE_FIXE_TRADE * (1.0 + FRAIS_OKX_TAKER) - cfg["gas"]
-                if net_vm > 0:
-                    b["vm_gain"] = b.get("vm_gain", 0.0) + net_vm
-                    b["vm_wins"] = b.get("vm_wins", 0) + 1
-                else:
-                    b["vm_annules"] = b.get("vm_annules", 0) + 1
-                    b["vm_gain"] = b.get("vm_gain", 0.0) - cfg["fail_gas"]
-
-                time.sleep(max(0.01, cfg["latence"] - lat_vm))
-                _, ask_okx_2 = lire_carnet_okx(cfg["inst"])
-                qty_okx_2 = MISE_FIXE_TRADE / ask_okx_2
-                usdc_recu_2 = quote_vente_dex(cfg, qty_okx_2, check_fresh=True)
-                cout_okx = MISE_FIXE_TRADE * (1.0 + FRAIS_OKX_TAKER)
-                profit_net = usdc_recu_2 - cout_okx - cfg["gas"]
-                if profit_net > 0:
-                    tx_id = executer_tx_sepolia()
-                    b["okx_usdc"] -= cout_okx
-                    b["okx_token"] += qty_okx_2
-                    b["dex_token"] -= qty_okx_2
-                    b["dex_usdc"] += (usdc_recu_2 - cfg["gas"])
-                    b["trades_ok"] += 1
-                    b["gain_arbitrage_pur"] += profit_net
-                    b["gain_depuis_rebalance"] += profit_net
-                    action = f"✅ GAGNÉ VENTE (+{profit_net:.2f} € | VM:{net_vm:+.2f}€)"
-                else:
-                    b["annules_quoter"] += 1
-                    if cfg["fail_gas"] > 0:
-                        b["dex_usdc"] -= cfg["fail_gas"]
-                        b["gain_arbitrage_pur"] -= cfg["fail_gas"]
-                    action = f"🛡️ ANNULÉ Render (VM opti: {net_vm:+.2f}€)"
-
-        if action:
-            ajouter_log(f"[{now_str}] [{cfg['nom']}] {action} | Mise:{MISE_FIXE_TRADE:.0f}€ | TX:{tx_id}")
-            sauvegarder_stats_github(log_ok=True)
-    except Exception as e:
-        if "timed out" not in str(e).lower() and time.time() - b.get("last_err_log", 0) > 60:
-            b["last_err_log"] = time.time()
-            ajouter_log(f"⚠️ [{cfg['nom']}] {str(e)[:80]}")
-
-ajouter_log("=== DÉMARRAGE V7.5 | ICHIMOKU 10K€ RISQUE 2% + ARBITRAGE ===")
-end_time = time.time() + (DUREE_MINUTES * 60)
-last_live = 0.0
-
-while time.time() < end_time:
-    jour_now = datetime.now().strftime("%Y-%m-%d")
-    if jour_now != ETAT_WEB["jour_courant"]:
-        ETAT_WEB["jour_courant"] = jour_now
-        for b in BOTS.values():
-            b["max_a"] = 0.0
-            b["max_v"] = 0.0
-            b["sum_pos"] = 0.0
-            b["cnt_pos"] = 0
-
-    for b in BOTS.values():
-        check_actif(b)
-        time.sleep(0.10)
-
-    check_ichimoku_structurel()
-    time.sleep(0.50)
-
-    if time.time() - last_live >= 900:
-        now_l = datetime.now().strftime("%H:%M:%S")
-        r_arb = " | ".join(f"{k}:{v['gain_arbitrage_pur']:+.2f}€(VM:{v.get('vm_gain',0.0):+.2f}€)" for k, v in BOTS.items())
-        r_ct = " | ".join(f"{v['coin']}:{v['gain']:+.2f}€" for v in ALGOS_CT.values())
-        ajouter_log(f"[{now_l}] SCAN 15M -> {r_arb} || ICHI: {r_ct}")
-        sauvegarder_stats_github(log_ok=False)
-        last_live = time.time()
+        
 
 
