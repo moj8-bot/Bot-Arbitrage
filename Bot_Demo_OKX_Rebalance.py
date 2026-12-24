@@ -156,7 +156,7 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
                 p = a["pos"]
                 mise_p = p.get("mise", MISE_FIXE_TRADE)
                 lev_p = mise_p / max(cap_ichi_actuel, 1.0)
-                px_now = float(LAST_HL_MIDS.get(a["coin"], p["entree"]))
+                px_now = float((LAST_HL_MIDS or {}).get(a["coin"], p["entree"]))
                 poids = 0.25 if p.get("tp2_pris") else (0.50 if p.get("tp1_pris") else 1.0)
                 pnl_pct = ((px_now - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - px_now) / p["entree"])
                 gain_secu = mise_p * p.get("pnl_partiel", 0.0)
