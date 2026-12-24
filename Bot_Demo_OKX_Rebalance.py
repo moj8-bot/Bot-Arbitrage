@@ -737,6 +737,141 @@ def check_actif(b):
         seuil_v = cfg["s_skew"] if ratio_dex > 0.65 else cfg["s_base"]
 
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        
+        action = None
+        tx_id = "-"
+        lat_vm = 0.15 if cfg["reseau"] == "Base" else 0.18
+
+        if can_a:
+            qty_recue_dex = quote_achat_dex(cfg, MISE_FIXE_TRADE, check_fresh=False)
+            p_achat_dex_net = MISE_FIXE_TRADE / qty_recue_dex
+            spread_a = (bid_okx - p_achat_dex_net) / p_achat_dex_net
+            sp_a_pct = spread_a * 100.0
+            if sp_a_pct > 0:
+                if sp_a_pct > b["max_a"]:
+                    b["max_a"] = sp_a_pct
+                b["sum_pos"] += sp_a_pct
+                b["cnt_pos"] += 1
+
+            if spread_a > seuil_a:
+                b["pause_jusqua"] = time.time() + COOLDOWN_SECONDES
+                time.sleep(lat_vm)
+                bid_vm, _ = lire_carnet_okx(cfg["inst"])
+                qty_vm = quote_achat_dex(cfg, MISE_FIXE_TRADE, check_fresh=False)
+                net_vm = qty_vm * bid_vm * (1.0 - FRAIS_OKX_TAKER) - MISE_FIXE_TRADE - cfg["gas"]
+                if net_vm > 0:
+                    b["vm_gain"] = b.get("vm_gain", 0.0) + net_vm
+                    b["vm_wins"] = b.get("vm_wins", 0) + 1
+                else:
+                    b["vm_annules"] = b.get("vm_annules", 0) + 1
+                    b["vm_gain"] = b.get("vm_gain", 0.0) - cfg["fail_gas"]
+
+                time.sleep(max(0.01, cfg["latence"] - lat_vm))
+                bid_okx_2, _ = lire_carnet_okx(cfg["inst"])
+                qty_recue_2 = quote_achat_dex(cfg, MISE_FIXE_TRADE, check_fresh=True)
+                gain_okx = qty_recue_2 * bid_okx_2 * (1.0 - FRAIS_OKX_TAKER)
+                profit_net = gain_okx - MISE_FIXE_TRADE - cfg["gas"]
+                if profit_net > 0:
+                    tx_id = executer_tx_sepolia()
+                    b["dex_usdc"] -= (MISE_FIXE_TRADE + cfg["gas"])
+                    b["dex_token"] += qty_recue_2
+                    b["okx_token"] -= qty_recue_2
+                    b["okx_usdc"] += gain_okx
+                    b["trades_ok"] += 1
+                    b["gain_arbitrage_pur"] += profit_net
+                    b["gain_depuis_rebalance"] += profit_net
+                    action = f"✅ GAGNÉ ACHAT (+{profit_net:.2f} € | VM:{net_vm:+.2f}€)"
+                else:
+                    b["annules_quoter"] += 1
+                    if cfg["fail_gas"] > 0:
+                        b["dex_usdc"] -= cfg["fail_gas"]
+                        b["gain_arbitrage_pur"] -= cfg["fail_gas"]
+                    action = f"🛡️ ANNULÉ Render (VM opti: {net_vm:+.2f}€)"
+
+        if not action and can_v:
+            qty_est_v = MISE_FIXE_TRADE / ask_okx
+            usdc_recu_dex = quote_vente_dex(cfg, qty_est_v, check_fresh=False)
+            p_vente_dex_net = usdc_recu_dex / qty_est_v
+            spread_v = (p_vente_dex_net - ask_okx) / ask_okx
+            sp_v_pct = spread_v * 100.0
+            if sp_v_pct > 0:
+                if sp_v_pct > b["max_v"]:
+                    b["max_v"] = sp_v_pct
+                b["sum_pos"] += sp_v_pct
+                b["cnt_pos"] += 1
+
+            if spread_v > seuil_v:
+                b["pause_jusqua"] = time.time() + COOLDOWN_SECONDES
+                time.sleep(lat_vm)
+                _, ask_vm = lire_carnet_okx(cfg["inst"])
+                qty_vm_v = MISE_FIXE_TRADE / ask_vm
+                usdc_vm = quote_vente_dex(cfg, qty_vm_v, check_fresh=False)
+                net_vm = usdc_vm - MISE_FIXE_TRADE * (1.0 + FRAIS_OKX_TAKER) - cfg["gas"]
+                if net_vm > 0:
+                    b["vm_gain"] = b.get("vm_gain", 0.0) + net_vm
+                    b["vm_wins"] = b.get("vm_wins", 0) + 1
+                else:
+                    b["vm_annules"] = b.get("vm_annules", 0) + 1
+                    b["vm_gain"] = b.get("vm_gain", 0.0) - cfg["fail_gas"]
+
+                time.sleep(max(0.01, cfg["latence"] - lat_vm))
+                _, ask_okx_2 = lire_carnet_okx(cfg["inst"])
+                qty_okx_2 = MISE_FIXE_TRADE / ask_okx_2
+                usdc_recu_2 = quote_vente_dex(cfg, qty_okx_2, check_fresh=True)
+                cout_okx = MISE_FIXE_TRADE * (1.0 + FRAIS_OKX_TAKER)
+                profit_net = usdc_recu_2 - cout_okx - cfg["gas"]
+                if profit_net > 0:
+                    tx_id = executer_tx_sepolia()
+                    b["okx_usdc"] -= cout_okx
+                    b["okx_token"] += qty_okx_2
+                    b["dex_token"] -= qty_okx_2
+                    b["dex_usdc"] += (usdc_recu_2 - cfg["gas"])
+                    b["trades_ok"] += 1
+                    b["gain_arbitrage_pur"] += profit_net
+                    b["gain_depuis_rebalance"] += profit_net
+                    action = f"✅ GAGNÉ VENTE (+{profit_net:.2f} € | VM:{net_vm:+.2f}€)"
+                else:
+                    b["annules_quoter"] += 1
+                    if cfg["fail_gas"] > 0:
+                        b["dex_usdc"] -= cfg["fail_gas"]
+                        b["gain_arbitrage_pur"] -= cfg["fail_gas"]
+                    action = f"🛡️ ANNULÉ Render (VM opti: {net_vm:+.2f}€)"
+
+        if action:
+            ajouter_log(f"[{now_str}] [{cfg['nom']}] {action} | Mise:{MISE_FIXE_TRADE:.0f}€ | TX:{tx_id}")
+            sauvegarder_stats_github(log_ok=True)
+    except Exception as e:
+        if "timed out" not in str(e).lower() and time.time() - b.get("last_err_log", 0) > 60:
+            b["last_err_log"] = time.time()
+            ajouter_log(f"⚠️ [{cfg['nom']}] {str(e)[:80]}")
+
+ajouter_log("=== DÉMARRAGE V8.0 | KAREN PÉLOILLE 2TP + LOCK 10% ===")
+end_time = time.time() + (DUREE_MINUTES * 60)
+last_live = 0.0
+
+while time.time() < end_time:
+    jour_now = datetime.now().strftime("%Y-%m-%d")
+    if jour_now != ETAT_WEB["jour_courant"]:
+        ETAT_WEB["jour_courant"] = jour_now
+        for b in BOTS.values():
+            b["max_a"] = 0.0
+            b["max_v"] = 0.0
+            b["sum_pos"] = 0.0
+            b["cnt_pos"] = 0
+
+    for b in BOTS.values():
+        check_actif(b)
+        time.sleep(0.10)
+
+    check_ichimoku_structurel()
+    time.sleep(0.50)
+
+    if time.time() - last_live >= 900:
+        now_l = datetime.now().strftime("%H:%M:%S")
+        r_arb = " | ".join(f"{k}:{v['gain_arbitrage_pur']:+.2f}€(VM:{v.get('vm_gain',0.0):+.2f}€)" for k, v in BOTS.items())
+        r_ct = " | ".join(f"{v['coin']}:{v['gain']:+.2f}€" for v in ALGOS_CT.values())
+        ajouter_log(f"[{now_l}] SCAN 15M -> {r_arb} || ICHI: {r_ct}")
+        sauvegarder_stats_github(log_ok=False)
+        last_live = time.time()
+
 
 
