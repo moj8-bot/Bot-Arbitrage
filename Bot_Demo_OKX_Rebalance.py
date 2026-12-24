@@ -63,7 +63,7 @@ def sauvegarder_stats_github(log_ok=False):
             "logs": DERNIERS_LOGS[:45]
         }
         b64 = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("utf-8")
-        body = {"message": "Sauvegarde auto v8.0 Peloille 2TP + Lock 10pct", "content": b64}
+        body = {"message": "Sauvegarde auto v8.1 Peloille + Prot -8/-15 + Lock +10", "content": b64}
         if GH_SHA:
             body["sha"] = GH_SHA
         r_put = requests.put(url, headers=gh_headers(), json=body, timeout=5)
@@ -102,7 +102,9 @@ LOCK_MOIS = {
     "cap_debut": CAPITAL_ICHI_INIT,
     "pic_pct": 0.0,
     "plancher_pct": None,
-    "pause_mois": False
+    "pause_mois": False,
+    "raison": "",
+    "demi_risque": False
 }
 
 ETAT_WEB = {
@@ -172,7 +174,7 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
                     badge_tp = f"<span style='color:#8b949e'>TP1: {p.get('tp1',0):.4f}$ • TP2: {p.get('tp2',0):.4f}$</span>"
                 statut_pos = f"<span style='color:#f0883e;font-weight:bold'>{p['sens']} @ {p['entree']:.4f}$ ({mise_p:.0f}€ • {lev_p:.2f}x)</span><br>{badge_tp}<br><span style='color:{c_lat};font-weight:bold'>Total: {pnl_lat:+.2f} € ({pnl_pct*100:+.2f}%)</span>"
             else:
-                statut_pos = "⏸️ Pause objectif mois" if LOCK_MOIS.get("pause_mois") else a["signal_live"]
+                statut_pos = "⏸️ Pause mensuelle" if LOCK_MOIS.get("pause_mois") else a["signal_live"]
             lignes_ct += f"""<tr style='border-bottom:1px solid #30363d'>
               <td style='padding:8px 4px;font-weight:bold'>{nom}<br><span style='color:#8b949e;font-size:11px;font-weight:normal'>{a['desc']}</span></td>
               <td style='padding:8px 4px;color:{c_g};font-weight:bold'>{a['gain']:+.2f} €<br><span style='color:#f85149;font-size:11px'>DD {a['max_dd']:.2f}€</span></td>
@@ -198,19 +200,25 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
         cap_deb = max(LOCK_MOIS.get("cap_debut", CAPITAL_ICHI_INIT), 1.0)
         eq_live = cap_ichi_actuel + total_latent_ct
         perf_mois_pct = ((eq_live - cap_deb) / cap_deb) * 100.0
-        if LOCK_MOIS.get("pause_mois"):
+        risque_aff = cap_ichi_actuel * (0.01 if LOCK_MOIS.get("demi_risque") else 0.02)
+
+        if LOCK_MOIS.get("pause_mois") and LOCK_MOIS.get("raison") == "STOP_15":
+            bandeau_mois = f"<div style='background:#3a1f24;border:1px solid #f85149;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:12px;color:#f85149;font-weight:bold'>🛑 COUPE-CIRCUIT MENSUEL -15% DÉCLENCHÉ ({perf_mois_pct:+.2f}%) — Pause protectrice jusqu'au 1er du mois suivant.</div>"
+        elif LOCK_MOIS.get("pause_mois"):
             bandeau_mois = f"<div style='background:#1f3a2e;border:1px solid #3fb950;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:12px;color:#3fb950;font-weight:bold'>🏆 OBJECTIF MENSUEL +10% VALIDÉ ({perf_mois_pct:+.2f}%) — Robot en pause sécurisée jusqu'au 1er du mois suivant !</div>"
         elif LOCK_MOIS.get("plancher_pct") is not None:
-            bandeau_mois = f"<div style='background:#1c2536;border:1px solid #58a6ff;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:12px;color:#58a6ff;font-weight:bold'>🔒 VERROU SUIVEUR ACTIF : Perf mois {perf_mois_pct:+.2f}% • Plancher garanti à +{LOCK_MOIS['plancher_pct']:.2f}% (Pic +{LOCK_MOIS['pic_pct']:.2f}%)</div>"
+            bandeau_mois = f"<div style='background:#1c2536;border:1px solid #58a6ff;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:12px;color:#58a6ff;font-weight:bold'>🔒 VERROU SUIVEUR ACTIF : Perf mois {perf_mois_pct:+.2f}% • Plancher garanti +{LOCK_MOIS['plancher_pct']:.2f}% (Pic +{LOCK_MOIS['pic_pct']:.2f}%)</div>"
+        elif LOCK_MOIS.get("demi_risque"):
+            bandeau_mois = f"<div style='background:#332718;border:1px solid #f0883e;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:12px;color:#f0883e;font-weight:bold'>🛡️ BOUCLIER -8% ACTIF ({perf_mois_pct:+.2f}%) : Risque réduit à 1%/trade (0.35x) • Stop ultime à -15.0%</div>"
         else:
-            bandeau_mois = f"<div style='background:#161b22;border:1px solid #30363d;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:12px;color:#8b949e'>📅 Objectif Mensuel ({LOCK_MOIS.get('mois','')}) : <strong style='color:#e6edf3'>{perf_mois_pct:+.2f}%</strong> (Activation verrou suiveur à +11.0% -> plancher +10.0%)</div>"
+            bandeau_mois = f"<div style='background:#161b22;border:1px solid #30363d;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:12px;color:#8b949e'>📅 Mois ({LOCK_MOIS.get('mois','')}) : <strong style='color:#e6edf3'>{perf_mois_pct:+.2f}%</strong> (Lock +10% dès +11% • Demi-risque 1% sous -8% • Stop -15%)</div>"
 
         lignes_html = "".join(f"<div style='padding:6px 0;border-bottom:1px solid #222;font-family:monospace;font-size:13px'>{l}</div>" for l in DERNIERS_LOGS)
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
-        <meta http-equiv='refresh' content='10'><title>Bot V8.0 — Karen Péloille 2TP + Lock 10%</title></head>
+        <meta http-equiv='refresh' content='10'><title>Bot V8.1 — Karen Péloille + Bouclier -8%/-15%</title></head>
         <body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:15px;max-width:740px;margin:auto'>
-        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V8.0 (Karen Péloille 2TP • SSB 1H/4H/1D/1W + Arbitrage)</h2>
-        <div style='color:#8b949e;font-size:12px;margin-bottom:10px'>Capital Ichi: {cap_ichi_actuel:,.2f}€ • Risque 2%: {cap_ichi_actuel*0.02:.0f}€/trade • Expo ouverte: {expo_totale:,.0f}€ / {cap_ichi_actuel*LEVIER_GLOBAL_MAX:,.0f}€ max</div>
+        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V8.1 (Karen Péloille 2TP • Bouclier -8%/-15% + Lock +10%)</h2>
+        <div style='color:#8b949e;font-size:12px;margin-bottom:10px'>Capital Ichi: {cap_ichi_actuel:,.2f}€ • Risque actif: {risque_aff:.0f}€/trade • Expo ouverte: {expo_totale:,.0f}€ / {cap_ichi_actuel*LEVIER_GLOBAL_MAX:,.0f}€ max</div>
         {bandeau_mois}
 
         <div style='display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:15px'>
@@ -354,7 +362,6 @@ def executer_tx_sepolia():
     except Exception:
         return "TX_TEST_OK"
 
-
 for cfg in CONFIGS:
     try:
         b_init, a_init = lire_carnet_okx(cfg["inst"])
@@ -391,9 +398,9 @@ if archive and archive.get("version_calibrage") == "vm_10k_v7_clean" and "bots_m
         LOCK_MOIS["mois"] = datetime.now().strftime("%Y-%m")
         LOCK_MOIS["cap_debut"] = cap_rest
     DERNIERS_LOGS.extend(archive.get("logs", []))
-    ajouter_log("♻️ RESTAURATION V8.0 (PÉLOILLE 2TP + SSB DAILY/WEEKLY + LOCK 10%)")
+    ajouter_log("♻️ RESTAURATION V8.1 (PÉLOILLE 2TP + BOUCLIER -8%/-15% + LOCK +10%)")
 else:
-    ajouter_log("🚀 DÉMARRAGE V8.0 | PÉLOILLE 2TP + SSB DAILY/WEEKLY + LOCK 10%")
+    ajouter_log("🚀 DÉMARRAGE V8.1 | PÉLOILLE 2TP + BOUCLIER -8%/-15% + LOCK +10%")
 
 sauvegarder_stats_github(log_ok=True)
 
@@ -472,36 +479,52 @@ def fetch_candles_hl(coin, interval, nb=115):
 
 def lire_bid_ask_hl(coin):
     global LAST_HL_MIDS, LAST_HL_T
-    if time.time() - LAST_HL_T >= 1.5 or coin not in LAST_HL_MIDS:
-        LAST_HL_MIDS = requests.post(f"https://{HL_HOST}/info", json={"type": "allMids"}, timeout=4).json()
-        LAST_HL_T = time.time()
-    px = float(LAST_HL_MIDS[coin])
+    if time.time() - LAST_HL_T >= 1.5 or not LAST_HL_MIDS or coin not in LAST_HL_MIDS:
+        res = requests.post(f"https://{HL_HOST}/info", json={"type": "allMids"}, timeout=4).json()
+        if isinstance(res, dict) and res:
+            LAST_HL_MIDS = res
+            LAST_HL_T = time.time()
+    px = float((LAST_HL_MIDS or {})[coin])
     return px * 0.9999, px * 1.0001
 
 def calculer_mise_2pct(entree, sl):
+    facteur = 0.5 if LOCK_MOIS.get("demi_risque") else 1.0
     cap_actuel = CAPITAL_ICHI_INIT + sum(a["gain"] for a in ALGOS_CT.values())
     expo_ouverte = sum(a["pos"].get("mise", 0.0) for a in ALGOS_CT.values() if a["pos"])
     marge_restante = max(0.0, (cap_actuel * LEVIER_GLOBAL_MAX) - expo_ouverte)
-    risque_eur = cap_actuel * RISQUE_PCT_ICHI
+    risque_eur = cap_actuel * RISQUE_PCT_ICHI * facteur
     dist_sl = (abs(entree - sl) / max(entree, 1e-9)) + (2 * FRAIS_HL_TAKER)
     mise_ideale = risque_eur / max(dist_sl, 0.003)
-    mise_plafonnee = min(mise_ideale, cap_actuel * LEVIER_MAX_ICHI, marge_restante)
+    mise_plafonnee = min(mise_ideale, cap_actuel * LEVIER_MAX_ICHI * facteur, marge_restante)
     levier = mise_plafonnee / max(cap_actuel, 1.0)
     return round(mise_plafonnee, 2), levier
+
+def cloturer_tout_mensuel(now_s, raison_code, msg_log):
+    for nom_a, a in ALGOS_CT.items():
+        if a["pos"]:
+            p = a["pos"]
+            mise_p = p.get("mise", MISE_FIXE_TRADE)
+            px_now = float((LAST_HL_MIDS or {}).get(a["coin"], p["entree"]))
+            poids = 0.25 if p.get("tp2_pris") else (0.50 if p.get("tp1_pris") else 1.0)
+            pnl_pct = ((px_now - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - px_now) / p["entree"])
+            net = mise_p * (p.get("pnl_partiel", 0.0) + poids * (pnl_pct - 2 * FRAIS_HL_TAKER))
+            a["gain"] += net
+            a["wins" if net > 0 else "losses"] += 1
+            a["pos"] = None
+            ajouter_log(f"[{now_s}] [{nom_a}] 🔐 CLÔTURE VERROU ({net:+.2f}€)")
+    LOCK_MOIS["pause_mois"] = True
+    LOCK_MOIS["raison"] = raison_code
+    ajouter_log(msg_log)
+    sauvegarder_stats_github(log_ok=True)
 
 def gerer_verrou_mensuel(now_s):
     mois_now = datetime.now().strftime("%Y-%m")
     cap_ferme = CAPITAL_ICHI_INIT + sum(a["gain"] for a in ALGOS_CT.values())
     if LOCK_MOIS.get("mois") != mois_now:
-        LOCK_MOIS["mois"] = mois_now
-        LOCK_MOIS["cap_debut"] = cap_ferme
-        LOCK_MOIS["pic_pct"] = 0.0
-        LOCK_MOIS["plancher_pct"] = None
-        LOCK_MOIS["pause_mois"] = False
+        LOCK_MOIS.update({"mois": mois_now, "cap_debut": cap_ferme, "pic_pct": 0.0, "plancher_pct": None, "pause_mois": False, "raison": "", "demi_risque": False})
         ajouter_log(f"[{now_s}] 📅 NOUVEAU MOIS ({mois_now}) — Capital de référence : {cap_ferme:,.2f}€")
         sauvegarder_stats_github(log_ok=True)
         return
-
     if LOCK_MOIS.get("pause_mois"):
         return
 
@@ -510,7 +533,7 @@ def gerer_verrou_mensuel(now_s):
         if a["pos"]:
             p = a["pos"]
             mise_p = p.get("mise", MISE_FIXE_TRADE)
-            px_now = float(LAST_HL_MIDS.get(a["coin"], p["entree"]))
+            px_now = float((LAST_HL_MIDS or {}).get(a["coin"], p["entree"]))
             poids = 0.25 if p.get("tp2_pris") else (0.50 if p.get("tp1_pris") else 1.0)
             pnl_pct = ((px_now - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - px_now) / p["entree"])
             latent_tot += mise_p * (p.get("pnl_partiel", 0.0) + poids * (pnl_pct - 2 * FRAIS_HL_TAKER))
@@ -518,32 +541,27 @@ def gerer_verrou_mensuel(now_s):
     cap_deb = max(LOCK_MOIS.get("cap_debut", CAPITAL_ICHI_INIT), 1.0)
     perf_pct = ((cap_ferme + latent_tot - cap_deb) / cap_deb) * 100.0
 
-    if perf_pct >= 11.0:
-        if perf_pct > LOCK_MOIS.get("pic_pct", 0.0):
-            LOCK_MOIS["pic_pct"] = perf_pct
-            nouveau_plancher = max(10.0, perf_pct - 3.0)
-            if LOCK_MOIS.get("plancher_pct") is None or nouveau_plancher > LOCK_MOIS["plancher_pct"]:
-                LOCK_MOIS["plancher_pct"] = nouveau_plancher
-                ajouter_log(f"[{now_s}] 🔒 VERROU SUIVEUR MENSUEL : Pic +{perf_pct:.2f}% -> Plancher garanti +{nouveau_plancher:.2f}%")
-                sauvegarder_stats_github(log_ok=True)
+    if perf_pct <= -15.0:
+        cloturer_tout_mensuel(now_s, "STOP_15", f"[{now_s}] 🛑 STOP MENSUEL -15% ({perf_pct:+.2f}%) — Pause protectrice jusqu'au 1er du mois !")
+        return
+
+    nouveau_demi = (perf_pct <= -8.0)
+    if nouveau_demi != LOCK_MOIS.get("demi_risque", False):
+        LOCK_MOIS["demi_risque"] = nouveau_demi
+        ajouter_log(f"[{now_s}] {'🛡️ BOUCLIER -8% ACTIVÉ : Passage en demi-risque (1%/trade)' if nouveau_demi else '✅ RETOUR AU RISQUE NORMAL (2%/trade)'}")
+        sauvegarder_stats_github(log_ok=True)
+
+    if perf_pct >= 11.0 and perf_pct > LOCK_MOIS.get("pic_pct", 0.0):
+        LOCK_MOIS["pic_pct"] = perf_pct
+        nouveau_plancher = max(10.0, perf_pct - 3.0)
+        if LOCK_MOIS.get("plancher_pct") is None or nouveau_plancher > LOCK_MOIS["plancher_pct"]:
+            LOCK_MOIS["plancher_pct"] = nouveau_plancher
+            ajouter_log(f"[{now_s}] 🔒 VERROU SUIVEUR MENSUEL : Pic +{perf_pct:.2f}% -> Plancher garanti +{nouveau_plancher:.2f}%")
+            sauvegarder_stats_github(log_ok=True)
 
     plancher = LOCK_MOIS.get("plancher_pct")
     if plancher is not None and perf_pct <= plancher:
-        for nom_a, a in ALGOS_CT.items():
-            if a["pos"]:
-                p = a["pos"]
-                mise_p = p.get("mise", MISE_FIXE_TRADE)
-                px_now = float(LAST_HL_MIDS.get(a["coin"], p["entree"]))
-                poids = 0.25 if p.get("tp2_pris") else (0.50 if p.get("tp1_pris") else 1.0)
-                pnl_pct = ((px_now - p["entree"]) / p["entree"]) if p["sens"] == "LONG" else ((p["entree"] - px_now) / p["entree"])
-                net = mise_p * (p.get("pnl_partiel", 0.0) + poids * (pnl_pct - 2 * FRAIS_HL_TAKER))
-                a["gain"] += net
-                a["wins" if net > 0 else "losses"] += 1
-                a["pos"] = None
-                ajouter_log(f"[{now_s}] [{nom_a}] 🔐 CLÔTURE VERROU +10% ({net:+.2f}€)")
-        LOCK_MOIS["pause_mois"] = True
-        ajouter_log(f"[{now_s}] 🏆 OBJECTIF MENSUEL +10% VALIDÉ (+{perf_pct:.2f}%) — Pause jusqu'au 1er du mois suivant !")
-        sauvegarder_stats_github(log_ok=True)
+        cloturer_tout_mensuel(now_s, "LOCK_10", f"[{now_s}] 🏆 OBJECTIF MENSUEL +10% VALIDÉ (+{perf_pct:.2f}%) — Pause jusqu'au 1er du mois suivant !")
 
 
 def check_ichimoku_structurel():
@@ -844,7 +862,7 @@ def check_actif(b):
             b["last_err_log"] = time.time()
             ajouter_log(f"⚠️ [{cfg['nom']}] {str(e)[:80]}")
 
-ajouter_log("=== DÉMARRAGE V8.0 | KAREN PÉLOILLE 2TP + LOCK 10% ===")
+ajouter_log("=== DÉMARRAGE V8.1 | KAREN PÉLOILLE + BOUCLIER -8%/-15% + LOCK +10% ===")
 end_time = time.time() + (DUREE_MINUTES * 60)
 last_live = 0.0
 
@@ -872,6 +890,5 @@ while time.time() < end_time:
         ajouter_log(f"[{now_l}] SCAN 15M -> {r_arb} || ICHI: {r_ct}")
         sauvegarder_stats_github(log_ok=False)
         last_live = time.time()
-
 
 
