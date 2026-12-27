@@ -50,7 +50,7 @@ def sauvegarder_stats_github(log_ok=False):
             "logs": DERNIERS_LOGS[:45]
         }
         b64 = base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("utf-8")
-        body = {"message": "Sauvegarde auto V8.2 Top 6 Booste + Lock +10.4%", "content": b64}
+        body = {"message": "Sauvegarde auto V8.2 Maker Top 6 Booste + Lock +10.4%", "content": b64}
         if GH_SHA:
             body["sha"] = GH_SHA
         r_put = requests.put(url, headers=gh_headers(), json=body, timeout=5)
@@ -84,6 +84,7 @@ RISQUE_PCT_ICHI = 0.025
 LEVIER_MAX_ICHI = 1.0
 LEVIER_GLOBAL_MAX = 6.0
 FRAIS_HL_TAKER = 0.00035
+FRAIS_HL_MAKER = -0.00002
 HL_HOST = "".join(["api", ".", "hyperliquid", ".", "xyz"])
 GAINS_ARCHIVES = 0.0
 
@@ -98,12 +99,12 @@ LOCK_MOIS = {
 }
 
 ALGOS_CT = {
-    "1. Ichimoku 3UT (SOL)":  {"coin": "SOL",  "ut_sortie": "h1_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
-    "2. Ichimoku 3UT (XRP)":  {"coin": "XRP",  "ut_sortie": "h1_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
-    "3. Ichimoku 3UT (DOGE)": {"coin": "DOGE", "ut_sortie": "h1_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
-    "4. Ichimoku 3UT (ETH)":  {"coin": "ETH",  "ut_sortie": "h4_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 4H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
-    "5. Ichimoku 3UT (AVAX)": {"coin": "AVAX", "ut_sortie": "h1_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
-    "6. Ichimoku 3UT (BTC)":  {"coin": "BTC",  "ut_sortie": "h1_kj", "desc": "Péloille 2TP • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."}
+    "1. Ichimoku 3UT (SOL)":  {"coin": "SOL",  "ut_sortie": "h1_kj", "desc": "Péloille 2TP Maker • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "2. Ichimoku 3UT (XRP)":  {"coin": "XRP",  "ut_sortie": "h1_kj", "desc": "Péloille 2TP Maker • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "3. Ichimoku 3UT (DOGE)": {"coin": "DOGE", "ut_sortie": "h1_kj", "desc": "Péloille 2TP Maker • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "4. Ichimoku 3UT (ETH)":  {"coin": "ETH",  "ut_sortie": "h4_kj", "desc": "Péloille 2TP Maker • SSB 1H/4H/1D/1W + Kj 4H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "5. Ichimoku 3UT (AVAX)": {"coin": "AVAX", "ut_sortie": "h1_kj", "desc": "Péloille 2TP Maker • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "6. Ichimoku 3UT (BTC)":  {"coin": "BTC",  "ut_sortie": "h1_kj", "desc": "Péloille 2TP Maker • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."}
 }
 
 
@@ -134,9 +135,9 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
                 total_latent_ct += pnl_lat
                 c_lat = "#3fb950" if pnl_lat >= 0 else "#f85149"
                 if p.get("tp2_pris"):
-                    badge_tp = f"<span style='color:#3fb950'>🎯 TP1+TP2: {gain_secu:+.2f}€ • Runner(25%): {gain_runner:+.2f}€</span>"
+                    badge_tp = f"<span style='color:#3fb950'>🎯 TP1+TP2 Maker: {gain_secu:+.2f}€ • Runner(25%): {gain_runner:+.2f}€</span>"
                 elif p.get("tp1_pris"):
-                    badge_tp = f"<span style='color:#3fb950'>🎯 TP1: {gain_secu:+.2f}€ (TP2: {p.get('tp2',0):.4f}$) • Run: {gain_runner:+.2f}€</span>"
+                    badge_tp = f"<span style='color:#3fb950'>🎯 TP1 Maker: {gain_secu:+.2f}€ (TP2: {p.get('tp2',0):.4f}$) • Run: {gain_runner:+.2f}€</span>"
                 else:
                     badge_tp = f"<span style='color:#8b949e'>TP1: {p.get('tp1',0):.4f}$ • TP2: {p.get('tp2',0):.4f}$</span>"
                 statut_pos = f"<span style='color:#f0883e;font-weight:bold'>{p['sens']} @ {p['entree']:.4f}$ ({mise_p:.0f}€ • {lev_p:.2f}x)</span><br>{badge_tp}<br><span style='color:{c_lat};font-weight:bold'>Total: {pnl_lat:+.2f} € ({pnl_pct*100:+.2f}%)</span>"
@@ -178,9 +179,9 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
 
         lignes_html = "".join(f"<div style='padding:6px 0;border-bottom:1px solid #222;font-family:monospace;font-size:13px'>{l}</div>" for l in DERNIERS_LOGS)
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
-        <meta http-equiv='refresh' content='10'><title>Bot V8.2 — Top 6 Boosté Karen Péloille</title></head>
+        <meta http-equiv='refresh' content='10'><title>Bot V8.2 Maker — Top 6 Boosté</title></head>
         <body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:15px;max-width:740px;margin:auto'>
-        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V8.2 — Top 6 Boosté (1.0x • 2.5% • Lock +10.4%)</h2>
+        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V8.2 Maker — Top 6 Boosté (1.0x • 2.5% • Lock +10.4%)</h2>
         <div style='color:#8b949e;font-size:12px;margin-bottom:10px'>Capital Total: {cap_ichi_actuel:,.2f}€ • Risque actif: {risque_aff:.0f}€/trade • Expo ouverte: {expo_totale:,.0f}€ / {cap_ichi_actuel*LEVIER_GLOBAL_MAX:,.0f}€ max</div>
         {bandeau_mois}
 
@@ -201,7 +202,7 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
           </div>
         </div>
 
-        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📈 Top 6 Leaders (50% TP1 • 25% TP2 • 25% Kijun | Plafond 1.0x/6.0x)</h3>
+        <h3 style='font-size:15px;border-bottom:1px solid #30363d;padding-bottom:6px'>📈 Top 6 Leaders (50% TP1 Maker • 25% TP2 Maker • 25% Kijun | 1.0x/6.0x)</h3>
         <table style='width:100%;border-collapse:collapse;background:#161b22;border-radius:8px;margin-bottom:15px;text-align:left'>
           <thead><tr style='color:#8b949e;font-size:11px;border-bottom:1px solid #30363d'>
             <th style='padding:8px 4px'>ACTIF</th><th style='padding:8px 4px'>GAIN / DD</th><th style='padding:8px 4px'>RÉSULTATS</th><th style='padding:8px 4px'>POSITION / LATENT LIVE</th>
@@ -236,9 +237,9 @@ if archive and "algos_ct" in archive:
         LOCK_MOIS["mois"] = datetime.now().strftime("%Y-%m")
         LOCK_MOIS["cap_debut"] = cap_rest
     DERNIERS_LOGS.extend(archive.get("logs", []))
-    ajouter_log("♻️ RESTAURATION V8.2 TOP 6 BOOSTÉ (1.0x / 2.5% / LOCK +10.4%)")
+    ajouter_log("♻️ RESTAURATION V8.2 MAKER TOP 6 BOOSTÉ (1.0x / 2.5% / LOCK +10.4%)")
 else:
-    ajouter_log("🚀 DÉMARRAGE V8.2 TOP 6 BOOSTÉ | LEVIER 1.0x • RISQUE 2.5% • LOCK +10.4%")
+    ajouter_log("🚀 DÉMARRAGE V8.2 MAKER TOP 6 BOOSTÉ | LEVIER 1.0x • RISQUE 2.5% • LOCK +10.4%")
 
 sauvegarder_stats_github(log_ok=True)
 
@@ -452,6 +453,7 @@ def check_ichimoku_structurel():
                 mise_p = p.get("mise", 1000.0)
                 kj_t = algo.get("kj_trail", 0.0)
                 poids_rest = 0.25 if p.get("tp2_pris") else (0.50 if p.get("tp1_pris") else 1.0)
+                frais_ar_maker = FRAIS_HL_TAKER + FRAIS_HL_MAKER
                 if p["sens"] == "LONG":
                     if bid <= p["sl"]:
                         pnl_rest = (p["sl"] - p["entree"]) / p["entree"]
@@ -460,16 +462,16 @@ def check_ichimoku_structurel():
                     else:
                         if not p["tp1_pris"] and bid >= p["tp1"]:
                             p["tp1_pris"] = True
-                            p["pnl_partiel"] += 0.50 * (((p["tp1"] - p["entree"]) / p["entree"]) - 2 * FRAIS_HL_TAKER)
+                            p["pnl_partiel"] += 0.50 * (((p["tp1"] - p["entree"]) / p["entree"]) - frais_ar_maker)
                             p["sl"] = p["entree"] * 1.0008
                             poids_rest = 0.50
-                            ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 (50%) sur Plat SSB/Kj + Break-Even activé !")
+                            ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 Maker (50%) sur Plat SSB/Kj + Break-Even activé !")
                             sauvegarder_stats_github(log_ok=True)
                         if p["tp1_pris"] and not p.get("tp2_pris") and p.get("tp2", 0) > p["tp1"] and bid >= p["tp2"]:
                             p["tp2_pris"] = True
-                            p["pnl_partiel"] += 0.25 * (((p["tp2"] - p["entree"]) / p["entree"]) - 2 * FRAIS_HL_TAKER)
+                            p["pnl_partiel"] += 0.25 * (((p["tp2"] - p["entree"]) / p["entree"]) - frais_ar_maker)
                             poids_rest = 0.25
-                            ajouter_log(f"[{now_s}] [{nom}] 🏆 TP2 (25%) sur Mur Majeur 4H/Daily/Weekly !")
+                            ajouter_log(f"[{now_s}] [{nom}] 🏆 TP2 Maker (25%) sur Mur Majeur 4H/Daily/Weekly !")
                             sauvegarder_stats_github(log_ok=True)
                         if do_scan and kj_t > 0 and px_cloture_ut > 0 and px_cloture_ut < kj_t:
                             pnl_rest = (bid - p["entree"]) / p["entree"]
@@ -485,16 +487,16 @@ def check_ichimoku_structurel():
                     else:
                         if not p["tp1_pris"] and ask <= p["tp1"]:
                             p["tp1_pris"] = True
-                            p["pnl_partiel"] += 0.50 * (((p["entree"] - p["tp1"]) / p["entree"]) - 2 * FRAIS_HL_TAKER)
+                            p["pnl_partiel"] += 0.50 * (((p["entree"] - p["tp1"]) / p["entree"]) - frais_ar_maker)
                             p["sl"] = p["entree"] * 0.9992
                             poids_rest = 0.50
-                            ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 (50%) sur Plat SSB/Kj + Break-Even activé !")
+                            ajouter_log(f"[{now_s}] [{nom}] 🎯 TP1 Maker (50%) sur Plat SSB/Kj + Break-Even activé !")
                             sauvegarder_stats_github(log_ok=True)
                         if p["tp1_pris"] and not p.get("tp2_pris") and 0 < p.get("tp2", 0) < p["tp1"] and ask <= p["tp2"]:
                             p["tp2_pris"] = True
-                            p["pnl_partiel"] += 0.25 * (((p["entree"] - p["tp2"]) / p["entree"]) - 2 * FRAIS_HL_TAKER)
+                            p["pnl_partiel"] += 0.25 * (((p["entree"] - p["tp2"]) / p["entree"]) - frais_ar_maker)
                             poids_rest = 0.25
-                            ajouter_log(f"[{now_s}] [{nom}] 🏆 TP2 (25%) sur Mur Majeur 4H/Daily/Weekly !")
+                            ajouter_log(f"[{now_s}] [{nom}] 🏆 TP2 Maker (25%) sur Mur Majeur 4H/Daily/Weekly !")
                             sauvegarder_stats_github(log_ok=True)
                         if do_scan and kj_t > 0 and px_cloture_ut > 0 and px_cloture_ut > kj_t:
                             pnl_rest = (p["entree"] - ask) / p["entree"]
@@ -547,7 +549,7 @@ def check_ichimoku_structurel():
     except Exception:
         pass
 
-ajouter_log("=== DÉMARRAGE V8.2 | TOP 6 BOOSTÉ (1.0x • 2.5% • LOCK +10.4%) ===")
+ajouter_log("=== DÉMARRAGE V8.2 MAKER | TOP 6 BOOSTÉ (1.0x • 2.5% • LOCK +10.4%) ===")
 last_live = 0.0
 
 while True:
