@@ -181,7 +181,7 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
         <meta http-equiv='refresh' content='10'><title>Bot V8.2 Maker — Top 6 Boosté</title></head>
         <body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:15px;max-width:740px;margin:auto'>
-        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V8.2 Maker — Top 6 Boosté (1.0x • 2.5% • Lock +10.4%)</h2>
+        <h2 style='color:#3fb950;margin-bottom:5px'>🚀 Bot V8.3 Maker — Top 6 Boosté (1.0x • 2.5% • Lock +10.0%)</h2>
         <div style='color:#8b949e;font-size:12px;margin-bottom:10px'>Capital Total: {cap_ichi_actuel:,.2f}€ • Risque actif: {risque_aff:.0f}€/trade • Expo ouverte: {expo_totale:,.0f}€ / {cap_ichi_actuel*LEVIER_GLOBAL_MAX:,.0f}€ max</div>
         {bandeau_mois}
 
