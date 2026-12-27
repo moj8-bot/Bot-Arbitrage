@@ -175,7 +175,7 @@ class DashboardHandler(http.server.BaseHTTPRequestHandler):
         elif LOCK_MOIS.get("demi_risque"):
             bandeau_mois = f"<div style='background:#332718;border:1px solid #f0883e;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:12px;color:#f0883e;font-weight:bold'>🛡️ BOUCLIER -8% ACTIF ({perf_mois_pct:+.2f}%) : Risque réduit à 1.25%/trade (0.5x) • Stop ultime à -15.0%</div>"
         else:
-            bandeau_mois = f"<div style='background:#161b22;border:1px solid #30363d;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:12px;color:#8b949e'>📅 Mois ({LOCK_MOIS.get('mois','')}) : <strong style='color:#e6edf3'>{perf_mois_pct:+.2f}%</strong> (Lock +10.4% dès +11.6% • Demi-risque sous -8% • Stop -15%)</div>"
+            bandeau_mois = f"<div style='background:#161b22;border:1px solid #30363d;padding:8px 12px;border-radius:8px;margin-bottom:12px;font-size:12px;color:#8b949e'>📅 Mois ({LOCK_MOIS.get('mois','')}) : <strong style='color:#e6edf3'>{perf_mois_pct:+.2f}%</strong> (Lock +10.0% dès +11.0% • Demi-risque sous -8% • Stop -15%)</div>"
 
         lignes_html = "".join(f"<div style='padding:6px 0;border-bottom:1px solid #222;font-family:monospace;font-size:13px'>{l}</div>" for l in DERNIERS_LOGS)
         html = f"""<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
