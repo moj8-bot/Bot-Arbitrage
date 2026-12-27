@@ -102,7 +102,7 @@ ALGOS_CT = {
     "1. Ichimoku 3UT (SOL)":  {"coin": "SOL",  "ut_sortie": "h1_kj", "desc": "Péloille 2TP Maker • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
     "2. Ichimoku 3UT (XRP)":  {"coin": "XRP",  "ut_sortie": "h1_kj", "desc": "Péloille 2TP Maker • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
     "3. Ichimoku 3UT (DOGE)": {"coin": "DOGE", "ut_sortie": "h1_kj", "desc": "Péloille 2TP Maker • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
-    "4. Ichimoku 3UT (ETH)":  {"coin": "ETH",  "ut_sortie": "h4_kj", "desc": "Péloille 2TP Maker • SSB 1H/4H/1D/1W + Kj 4H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
+    "4. Ichimoku 3UT (ETH)":  {"coin": "ETH",  "ut_sortie": "h1_kj", "desc": "Péloille 2TP Maker • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
     "5. Ichimoku 3UT (AVAX)": {"coin": "AVAX", "ut_sortie": "h1_kj", "desc": "Péloille 2TP Maker • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."},
     "6. Ichimoku 3UT (BTC)":  {"coin": "BTC",  "ut_sortie": "h1_kj", "desc": "Péloille 2TP Maker • SSB 1H/4H/1D/1W + Kj 1H", "gain": 0.0, "wins": 0, "losses": 0, "max_dd": 0.0, "pos": None, "cooldown": 0.0, "signal_live": "Init..."}
 }
@@ -368,9 +368,9 @@ def gerer_verrou_mensuel(now_s):
         ajouter_log(f"[{now_s}] {'🛡️ BOUCLIER -8% ACTIVÉ : Passage en demi-risque (1.25%/trade)' if nouveau_demi else '✅ RETOUR AU RISQUE NORMAL (2.5%/trade)'}")
         sauvegarder_stats_github(log_ok=True)
 
-    if perf_pct >= 11.6 and perf_pct > LOCK_MOIS.get("pic_pct", 0.0):
+    if perf_pct >= 11.0 and perf_pct > LOCK_MOIS.get("pic_pct", 0.0):
         LOCK_MOIS["pic_pct"] = perf_pct
-        nouveau_plancher = max(10.4, perf_pct - 3.0)
+        nouveau_plancher = max(10.0, perf_pct - 3.0)
         if LOCK_MOIS.get("plancher_pct") is None or nouveau_plancher > LOCK_MOIS["plancher_pct"]:
             LOCK_MOIS["plancher_pct"] = nouveau_plancher
             ajouter_log(f"[{now_s}] 🔒 VERROU SUIVEUR MENSUEL : Pic +{perf_pct:.2f}% -> Plancher garanti +{nouveau_plancher:.2f}%")
